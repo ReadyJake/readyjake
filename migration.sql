@@ -1,92 +1,81 @@
 begin;
-create table public.rj_call_codes (
- call_id uuid primary key references public.rj_calls(id),
- token uuid not null unique default gen_random_uuid(),
- expires_at timestamptz not null
-);
-create table public.rj_call_submissions (
- call_id uuid not null references public.rj_calls(id),
+-- Existing announcements retain their department-wide audience.
+alter table public.rj_announcements add column targeted boolean not null default false;
+create table public.rj_notice_recipients (
+ notice_id uuid not null references public.rj_announcements(id),
  user_id uuid not null references public.profiles(id),
- assignment text not null check(assignment in ('Scene','Station','Standby','Other')),
- minutes integer check(minutes between 0 and 10080),
- submitted_at timestamptz not null default now(),
- status text not null default 'pending' check(status in ('pending','approved','denied')),
- primary key(call_id,user_id)
+ primary key(notice_id,user_id)
 );
-create table public.rj_station_displays (
+create table public.rj_notice_replies (
  id uuid primary key default gen_random_uuid(),
- department_id uuid not null references public.departments(id),
- label text not null check(length(trim(label)) between 1 and 100),
- secret uuid not null unique default gen_random_uuid(),
- call_id uuid references public.rj_calls(id),
- revoked boolean not null default false
+ notice_id uuid not null references public.rj_announcements(id),
+ user_id uuid not null references public.profiles(id),
+ body text not null check(length(trim(body)) between 1 and 4000),
+ created_at timestamptz not null default now()
 );
-alter table public.rj_call_codes enable row level security;
-alter table public.rj_call_submissions enable row level security;
-alter table public.rj_station_displays enable row level security;
-revoke all on public.rj_call_codes,public.rj_call_submissions,public.rj_station_displays from public,anon,authenticated;
-grant select on public.rj_call_submissions,public.rj_station_displays to authenticated;
-create policy rj_submission_read on public.rj_call_submissions for select to authenticated using(exists(select 1 from public.rj_calls c where c.id=call_id and (user_id=auth.uid() or public.rj_call_manage(c.department_id))));
-create policy rj_display_read on public.rj_station_displays for select to authenticated using(public.is_admin(department_id) and public.rj_module(department_id,'calls'));
-create function public.rj_call_open(c uuid) returns uuid language plpgsql security definer set search_path='' as $$
-declare d uuid; t uuid;
-begin
- select department_id into d from public.rj_calls where id=c and not cancelled for update;
- if d is null or not public.rj_call_manage(d) then raise exception 'Not authorized'; end if;
- insert into public.rj_call_codes(call_id,expires_at) values(c,now()+interval '24 hours') on conflict(call_id) do update set expires_at=excluded.expires_at returning token into t;
- return t;
-end $$;
-create function public.rj_call_close(c uuid) returns void language plpgsql security definer set search_path='' as $$
-begin
- if not exists(select 1 from public.rj_calls where id=c and public.rj_call_manage(department_id)) then raise exception 'Not authorized'; end if;
- delete from public.rj_call_codes where call_id=c;
-end $$;
-create function public.rj_call_lookup(t uuid) returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('id',c.id,'kind',c.kind,'incident_number',c.incident_number) from public.rj_calls c join public.rj_call_codes q on q.call_id=c.id where q.token=t and q.expires_at>now() and not c.cancelled and public.is_member(c.department_id) and public.rj_module(c.department_id,'calls')
+alter table public.rj_notice_recipients enable row level security;
+alter table public.rj_notice_replies enable row level security;
+revoke all on public.rj_notice_recipients,public.rj_notice_replies from public,anon,authenticated;
+grant select on public.rj_notice_replies to authenticated;
+create or replace function public.rj_notice_access(a uuid,manage boolean)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.rj_announcements n where n.id=a
+ and public.rj_module(n.department_id,'communications') and public.is_member(n.department_id)
+ and (public.is_admin(n.department_id) or (not manage and not n.archived and
+ (not n.targeted or exists(select 1 from public.rj_notice_recipients r where r.notice_id=a and r.user_id=auth.uid())))))
 $$;
-create function public.rj_call_submit(c uuid,a text,m integer,t uuid default null) returns void language plpgsql security definer set search_path='' as $$
-declare d uuid;
-begin
- select department_id into d from public.rj_calls where id=c and not cancelled for update;
- if d is null or not public.is_member(d) or not public.rj_module(d,'calls') or (t is not null and not exists(select 1 from public.rj_call_codes where call_id=c and token=t and expires_at>now())) then raise exception 'Incident unavailable'; end if;
- if exists(select 1 from public.rj_call_attendance where call_id=c and user_id=auth.uid()) then raise exception 'Attendance already recorded; contact an officer'; end if;
- insert into public.rj_call_submissions(call_id,user_id,assignment,minutes) values(c,auth.uid(),a,m) on conflict(call_id,user_id) do update set assignment=excluded.assignment,minutes=excluded.minutes,submitted_at=now(),status='pending' where rj_call_submissions.status in ('pending','denied');
- if not found then raise exception 'Already approved'; end if;
-end $$;
-create function public.rj_call_review(c uuid,u uuid,approve boolean) returns void language plpgsql security definer set search_path='' as $$
-declare d uuid; x public.rj_call_submissions%rowtype;
-begin
- select department_id into d from public.rj_calls where id=c and not cancelled for update;
- if d is null or not public.rj_call_manage(d) or approve is null or u=auth.uid() then raise exception 'Another authorized officer must review'; end if;
- select * into x from public.rj_call_submissions where call_id=c and user_id=u and status='pending' for update;
- if not found then raise exception 'Submission unavailable'; end if;
- if approve then perform public.rj_record_call(c,u,x.assignment,x.minutes,false); end if;
- update public.rj_call_submissions set status=case when approve then 'approved' else 'denied' end where call_id=c and user_id=u;
- insert into public.audit_log(department_id,actor,action,detail) values(d,auth.uid(),'call submission reviewed',jsonb_build_object('call',c,'member',u,'approved',approve));
-end $$;
-create function public.rj_station_create(d uuid,n text) returns void language plpgsql security definer set search_path='' as $$
-begin
- if not public.is_admin(d) or not public.rj_module(d,'calls') then raise exception 'Not authorized'; end if;
- insert into public.rj_station_displays(department_id,label) values(d,trim(n));
-end $$;
-create function public.rj_station_revoke(s uuid) returns void language plpgsql security definer set search_path='' as $$
-begin
- update public.rj_station_displays set revoked=true,call_id=null where id=s and public.is_admin(department_id);
- if not found then raise exception 'Not authorized'; end if;
-end $$;
-create function public.rj_station_publish(d uuid,c uuid) returns void language plpgsql security definer set search_path='' as $$
-begin
- if not public.rj_call_manage(d) then raise exception 'Not authorized'; end if;
- if c is not null then
- if not exists(select 1 from public.rj_calls where id=c and department_id=d and not cancelled) then raise exception 'Invalid incident'; end if;
- perform public.rj_call_open(c);
- end if;
- update public.rj_station_displays set call_id=c where department_id=d and not revoked;
-end $$;
-create function public.rj_station_feed(s uuid) returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('label',v.label,'department',d.name,'incident',case when q.token is not null then jsonb_build_object('kind',c.kind,'number',c.incident_number,'token',q.token,'expires_at',q.expires_at) end) from public.rj_station_displays v join public.departments d on d.id=v.department_id left join public.rj_calls c on c.id=v.call_id and not c.cancelled left join public.rj_call_codes q on q.call_id=c.id and q.expires_at>now() where v.secret=s and not v.revoked and d.verified and public.rj_module(d.id,'calls')
+create function public.rj_message_roster(d uuid)
+returns table(user_id uuid,display_name text,rank_name text,officer boolean)
+language sql stable security definer set search_path='' as $$
+ select m.user_id,p.display_name,coalesce(r.name,''),
+ (m.role='admin' or exists(select 1 from public.rj_officer_permissions o where o.department_id=d and o.user_id=m.user_id))
+ from public.memberships m join public.profiles p on p.id=m.user_id
+ left join public.ranks r on r.id=m.rank_id and r.department_id=d
+ where m.department_id=d and m.status='active' and public.is_admin(d) and public.rj_module(d,'communications')
+ order by p.display_name
 $$;
-revoke all on function public.rj_call_open(uuid),public.rj_call_close(uuid),public.rj_call_lookup(uuid),public.rj_call_submit(uuid,text,integer,uuid),public.rj_call_review(uuid,uuid,boolean),public.rj_station_create(uuid,text),public.rj_station_revoke(uuid),public.rj_station_publish(uuid,uuid),public.rj_station_feed(uuid) from public,anon,authenticated;
-grant execute on function public.rj_call_open(uuid),public.rj_call_close(uuid),public.rj_call_lookup(uuid),public.rj_call_submit(uuid,text,integer,uuid),public.rj_call_review(uuid,uuid,boolean),public.rj_station_create(uuid,text),public.rj_station_revoke(uuid),public.rj_station_publish(uuid,uuid) to authenticated;
-grant execute on function public.rj_station_feed(uuid) to anon,authenticated;
+create function public.rj_publish_message(d uuid,t text,b text,c boolean,people uuid[])
+returns uuid language plpgsql security definer set search_path='' as $$
+declare a uuid;
+begin
+ if not public.is_admin(d) or not public.rj_module(d,'communications') or c is null or coalesce(cardinality(people),0)=0 then raise exception 'Select recipients'; end if;
+ if exists(select 1 from unnest(people) as p(uid) where not exists(select 1 from public.memberships m where m.department_id=d and m.user_id=p.uid and m.status='active')) then raise exception 'Invalid recipient'; end if;
+ insert into public.rj_announcements(department_id,title,body,critical,created_by,targeted) values(d,trim(t),trim(b),c,auth.uid(),true) returning id into a;
+ insert into public.rj_notice_recipients select distinct a,uid from unnest(people) as p(uid);
+ return a;
+end $$;
+create function public.rj_message_recipients(a uuid)
+returns table(user_id uuid,display_name text,acknowledged_at timestamptz)
+language sql stable security definer set search_path='' as $$
+ select p.id,p.display_name,k.acknowledged_at from public.rj_announcements n
+ join public.profiles p on (case when n.targeted then exists(select 1 from public.rj_notice_recipients r where r.notice_id=a and r.user_id=p.id) else exists(select 1 from public.memberships m where m.department_id=n.department_id and m.user_id=p.id and m.status='active') end)
+ left join public.rj_notice_ack k on k.notice_id=a and k.user_id=p.id
+ where n.id=a and public.rj_notice_access(a,true) order by p.display_name
+$$;
+create function public.rj_message_is_recipient(a uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.rj_announcements n where n.id=a and public.rj_notice_access(a,false) and (not n.targeted or exists(select 1 from public.rj_notice_recipients r where r.notice_id=a and r.user_id=auth.uid())))
+$$;
+create or replace function public.rj_acknowledge(a uuid)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if not public.rj_message_is_recipient(a) or not exists(select 1 from public.rj_announcements where id=a and critical and not archived) then raise exception 'Notice unavailable'; end if;
+ insert into public.rj_notice_ack(notice_id,user_id) values(a,auth.uid()) on conflict do nothing;
+end $$;
+create policy rj_reply_read on public.rj_notice_replies for select to authenticated using(public.rj_notice_access(notice_id,false) and (user_id=auth.uid() or public.rj_notice_access(notice_id,true)));
+create function public.rj_message_reply(a uuid,b text)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if not public.rj_message_is_recipient(a) or not exists(select 1 from public.rj_announcements where id=a and not archived) then raise exception 'Message unavailable'; end if;
+ insert into public.rj_notice_replies(notice_id,user_id,body) values(a,auth.uid(),trim(b));
+end $$;
+revoke all on function public.rj_message_roster(uuid),public.rj_publish_message(uuid,text,text,boolean,uuid[]),public.rj_message_recipients(uuid),public.rj_message_is_recipient(uuid),public.rj_message_reply(uuid,text) from public,anon,authenticated;
+grant execute on function public.rj_message_roster(uuid),public.rj_publish_message(uuid,text,text,boolean,uuid[]),public.rj_message_recipients(uuid),public.rj_message_is_recipient(uuid),public.rj_message_reply(uuid,text) to authenticated;
+-- Keep the notification count restricted to actual recipients, including administrators.
+create function public.rj_message_pending(d uuid)
+returns bigint language sql stable security definer set search_path='' as $$
+ select count(*) from public.rj_announcements n where n.department_id=d and n.critical and not n.archived and public.rj_message_is_recipient(n.id) and not exists(select 1 from public.rj_notice_ack k where k.notice_id=n.id and k.user_id=auth.uid())
+$$;
+revoke all on function public.rj_message_pending(uuid) from public,anon,authenticated;
+grant execute on function public.rj_message_pending(uuid) to authenticated;
 commit;

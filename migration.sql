@@ -1,31 +1,24 @@
 begin;
--- Beta I candidate: additive reporting RPC. No existing records changed.
-create or replace function public.rj_beta_report(d uuid,y integer) returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare result jsonb; a date; b date;
+alter table public.rj_officer_permissions drop constraint rj_officer_permissions_permission_check;
+alter table public.rj_officer_permissions add constraint rj_officer_permissions_permission_check check(permission in ('training','events','attendance','qualifications','equipment','treasurer','secretary','station'));
+create or replace function public.rj_set_permission(d uuid,u uuid,k text,enabled boolean) returns void language plpgsql security definer set search_path='' as $$
 begin
- if not public.is_admin(d) or not public.rj_module(d,'reports') or y is null or y not between 1900 and 2200 then raise exception 'Report unavailable'; end if;
- a:=make_date(y,1,1); b:=make_date(y+1,1,1);
- with training as (
- select r.user_id,e.title,r.minutes from public.rj_training_records r join public.rj_training_events e on e.id=r.event_id where e.department_id=d and not e.cancelled and (e.starts_at at time zone 'UTC')::date>=a and (e.starts_at at time zone 'UTC')::date<b and public.rj_module(d,'training_records')
- union all select m.user_id,m.title,m.minutes from public.rj_manual_training m where m.department_id=d and m.status='verified' and m.completed_on>=a and m.completed_on<b and public.rj_module(d,'training_records')
- ), calls as (select c.id from public.rj_calls c where c.department_id=d and not c.cancelled and (c.started_at at time zone 'UTC')::date>=a and (c.started_at at time zone 'UTC')::date<b and c.started_at<=now() and public.rj_module(d,'calls')),
- sessions as (select s.id,s.kind from public.rj_sessions s where s.department_id=d and not s.cancelled and (s.starts_at at time zone 'UTC')::date>=a and (s.starts_at at time zone 'UTC')::date<b and s.starts_at<=now() and public.rj_module(d,'attendance')),
- calendar as (select c.id,c.category from public.rj_calendar_events c where c.department_id=d and not c.cancelled and c.attendance_enabled and (c.starts_at at time zone 'UTC')::date>=a and (c.starts_at at time zone 'UTC')::date<b and c.starts_at<=now() and public.rj_module(d,'training_calendar')),
- roster as (select m.user_id,p.display_name from public.memberships m join public.profiles p on p.id=m.user_id where m.department_id=d and m.status='active'),
- member_rows as (select r.display_name as member,case when public.rj_module(d,'training_records') then (select coalesce(sum(t.minutes),0) from training t where t.user_id=r.user_id) end as training_minutes,case when public.rj_module(d,'calls') then (select count(*) from public.rj_call_attendance ca join calls c on c.id=ca.call_id where ca.department_id=d and ca.user_id=r.user_id) end as calls_attended,case when public.rj_module(d,'calls') then (select count(*) from calls) end as department_calls,case when public.rj_module(d,'attendance') then (select count(*) from public.rj_session_attendance sa join sessions s on s.id=sa.session_id where sa.user_id=r.user_id and s.kind='meeting') end as legacy_meetings,case when public.rj_module(d,'attendance') then (select count(*) from public.rj_session_attendance sa join sessions s on s.id=sa.session_id where sa.user_id=r.user_id and s.kind='work') end as legacy_work_sessions,case when public.rj_module(d,'training_calendar') then (select count(*) from public.rj_calendar_attendance ca join calendar c on c.id=ca.event_id where ca.user_id=r.user_id) end as calendar_attendance from roster r),
- requirements as (select r.display_name as member,q.label as requirement,q.target_minutes,(select coalesce(sum(t.minutes),0) from training t where t.user_id=r.user_id and (q.match_title='' or lower(trim(t.title))=lower(trim(q.match_title)))) as credited_minutes from roster r cross join public.rj_training_requirements q where q.department_id=d and q.active and public.rj_module(d,'training_records'))
- select jsonb_build_object('summary',public.rj_department_report(d,y),'members',coalesce((select jsonb_agg(to_jsonb(m) order by m.member) from member_rows m),'[]'::jsonb),'requirements',coalesce((select jsonb_agg(to_jsonb(q) order by q.member,q.requirement) from requirements q),'[]'::jsonb),'equipment',coalesce((select jsonb_agg(jsonb_build_object('asset',e.asset_number,'item',e.item,'replacement_on',e.replacement_on,'replacement_cost',e.replacement_cost,'condition',e.condition) order by e.replacement_on nulls last) from public.rj_issued_equipment e where e.department_id=d and e.condition<>'Retired' and e.returned_on is null and public.rj_module(d,'inventory')),'[]'::jsonb),'inspections',coalesce((select jsonb_agg(jsonb_build_object('unit',u.unit_number,'date',i.inspected_at,'result',i.result) order by i.inspected_at desc) from public.rj_apparatus_inspections i join public.rj_apparatus u on u.id=i.apparatus_id and u.department_id=d where i.department_id=d and (i.inspected_at at time zone 'UTC')::date>=a and (i.inspected_at at time zone 'UTC')::date<b and public.rj_module(d,'inspections')),'[]'::jsonb),'maintenance',coalesce((select jsonb_agg(to_jsonb(v) order by v.date) from (select 'Work order'::text as source,o.title,(o.closed_at at time zone 'UTC')::date as date,o.cost from public.rj_maintenance_orders o where o.department_id=d and o.status='Resolved' and (o.closed_at at time zone 'UTC')::date>=a and (o.closed_at at time zone 'UTC')::date<b and public.rj_module(d,'maintenance') union all select 'Scheduled service',p.title,s.completed_on,s.cost from public.rj_maintenance_service s join public.rj_maintenance_plans p on p.id=s.plan_id and p.department_id=d where s.department_id=d and s.completed_on>=a and s.completed_on<b and public.rj_module(d,'maintenance')) v),'[]'::jsonb)) into result;
- return result;
+ if not public.is_admin(d) or enabled is null or k is null or k not in ('training','events','attendance','qualifications','equipment','treasurer','secretary','station') or not exists(select 1 from public.memberships where department_id=d and user_id=u and status='active') then raise exception 'Not authorized or invalid member/permission'; end if;
+ if enabled then insert into public.rj_officer_permissions values(d,u,k) on conflict do nothing; else delete from public.rj_officer_permissions where department_id=d and user_id=u and permission=k; end if;
+ insert into public.audit_log(department_id,actor,action,detail) values(d,auth.uid(),'officer permission changed',jsonb_build_object('member',u,'permission',k,'enabled',enabled));
 end $$;
-revoke all on function public.rj_beta_report(uuid,integer) from public,anon,authenticated;
-grant execute on function public.rj_beta_report(uuid,integer) to authenticated;
--- Prevent cross-department rank assignments, including through existing RPCs.
-create or replace function public.rj_beta_rank_guard() returns trigger language plpgsql security definer set search_path='' as $$
+
+create or replace function public.rj_station_notice(d uuid,n text) returns void language plpgsql security definer set search_path='' as $$
 begin
- if new.rank_id is not null and not exists(select 1 from public.ranks r where r.id=new.rank_id and r.department_id=new.department_id) then raise exception 'Rank belongs to another department'; end if;
- return new;
+ if not public.rj_can(d,'station') or not public.rj_module(d,'calls') or length(coalesce(n,''))>1000 then raise exception 'Not authorized or invalid notice'; end if;
+ update public.rj_station_displays set board_notice=coalesce(n,'') where department_id=d and not revoked;
+ insert into public.audit_log(department_id,actor,action,detail) values(d,auth.uid(),'station announcement changed',jsonb_build_object('cleared',coalesce(n,'')=''));
 end $$;
-revoke all on function public.rj_beta_rank_guard() from public,anon,authenticated;
-drop trigger if exists rj_beta_rank_guard on public.memberships;
-create trigger rj_beta_rank_guard before insert or update of rank_id,department_id on public.memberships for each row execute function public.rj_beta_rank_guard();
+create function public.rj_station_message_status(d uuid) returns table(board_notice text) language plpgsql stable security definer set search_path='' as $$
+begin
+ if not public.rj_can(d,'station') or not public.rj_module(d,'calls') then raise exception 'Not authorized'; end if;
+ return query select v.board_notice from public.rj_station_displays v where v.department_id=d and not v.revoked;
+end $$;
+revoke all on function public.rj_station_message_status(uuid),public.rj_station_notice(uuid,text) from public,anon,authenticated;
+grant execute on function public.rj_station_message_status(uuid),public.rj_station_notice(uuid,text) to authenticated;
 commit;

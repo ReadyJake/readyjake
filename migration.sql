@@ -1,81 +1,66 @@
 begin;
--- Existing announcements retain their department-wide audience.
-alter table public.rj_announcements add column targeted boolean not null default false;
-create table public.rj_notice_recipients (
- notice_id uuid not null references public.rj_announcements(id),
- user_id uuid not null references public.profiles(id),
- primary key(notice_id,user_id)
-);
-create table public.rj_notice_replies (
- id uuid primary key default gen_random_uuid(),
- notice_id uuid not null references public.rj_announcements(id),
- user_id uuid not null references public.profiles(id),
- body text not null check(length(trim(body)) between 1 and 4000),
- created_at timestamptz not null default now()
-);
-alter table public.rj_notice_recipients enable row level security;
-alter table public.rj_notice_replies enable row level security;
-revoke all on public.rj_notice_recipients,public.rj_notice_replies from public,anon,authenticated;
-grant select on public.rj_notice_replies to authenticated;
-create or replace function public.rj_notice_access(a uuid,manage boolean)
-returns boolean language sql stable security definer set search_path='' as $$
- select exists(select 1 from public.rj_announcements n where n.id=a
- and public.rj_module(n.department_id,'communications') and public.is_member(n.department_id)
- and (public.is_admin(n.department_id) or (not manage and not n.archived and
- (not n.targeted or exists(select 1 from public.rj_notice_recipients r where r.notice_id=a and r.user_id=auth.uid())))))
-$$;
-create function public.rj_message_roster(d uuid)
-returns table(user_id uuid,display_name text,rank_name text,officer boolean)
+alter table public.departments add column archived_at timestamptz;
+
+create or replace function public.rj_module(d uuid,k text) returns boolean
 language sql stable security definer set search_path='' as $$
- select m.user_id,p.display_name,coalesce(r.name,''),
- (m.role='admin' or exists(select 1 from public.rj_officer_permissions o where o.department_id=d and o.user_id=m.user_id))
- from public.memberships m join public.profiles p on p.id=m.user_id
- left join public.ranks r on r.id=m.rank_id and r.department_id=d
- where m.department_id=d and m.status='active' and public.is_admin(d) and public.rj_module(d,'communications')
- order by p.display_name
+ select exists(select 1 from public.modules m join public.departments t on t.id=m.department_id where m.department_id=d and m.module=k and m.enabled and t.verified and t.archived_at is null)
 $$;
-create function public.rj_publish_message(d uuid,t text,b text,c boolean,people uuid[])
-returns uuid language plpgsql security definer set search_path='' as $$
-declare a uuid;
+
+create function public.rj_leave_department(d uuid) returns void
+language plpgsql security definer set search_path='' as $$
+declare x public.memberships%rowtype;
 begin
- if not public.is_admin(d) or not public.rj_module(d,'communications') or c is null or coalesce(cardinality(people),0)=0 then raise exception 'Select recipients'; end if;
- if exists(select 1 from unnest(people) as p(uid) where not exists(select 1 from public.memberships m where m.department_id=d and m.user_id=p.uid and m.status='active')) then raise exception 'Invalid recipient'; end if;
- insert into public.rj_announcements(department_id,title,body,critical,created_by,targeted) values(d,trim(t),trim(b),c,auth.uid(),true) returning id into a;
- insert into public.rj_notice_recipients select distinct a,uid from unnest(people) as p(uid);
- return a;
+ perform 1 from public.departments where id=d and verified and archived_at is null for update;
+ if not found then raise exception 'Department unavailable'; end if;
+ select * into x from public.memberships where department_id=d and user_id=auth.uid() for update;
+ if not found or x.status not in ('active','pending') then raise exception 'Membership unavailable'; end if;
+ if x.status='active' and x.role='admin' and not exists(select 1 from public.memberships where department_id=d and user_id<>auth.uid() and status='active' and role='admin') then raise exception 'Appoint another department administrator before leaving'; end if;
+ update public.memberships set status='revoked',role='member' where department_id=d and user_id=auth.uid();
+ insert into public.audit_log(department_id,actor,action,detail) values(d,auth.uid(),'member voluntarily left',jsonb_build_object('user',auth.uid()));
 end $$;
-create function public.rj_message_recipients(a uuid)
-returns table(user_id uuid,display_name text,acknowledged_at timestamptz)
+
+create or replace function public.request_membership(d uuid) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null then raise exception 'Sign in required'; end if;
+ perform 1 from public.departments where id=d and verified and archived_at is null for update;
+ if not found then raise exception 'Department unavailable'; end if;
+ insert into public.memberships(department_id,user_id) values(d,auth.uid()) on conflict(department_id,user_id) do update set status='pending',role='member',rank_id=null where memberships.status='revoked';
+end $$;
+
+create or replace function public.set_membership(d uuid,u uuid,s text,r text,rank uuid default null) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ perform 1 from public.departments where id=d and verified and archived_at is null for update;
+ if not found or not public.is_admin(d) or u=auth.uid() or s is null or s not in ('active','denied','revoked','pending') or r is null or r not in ('member','admin') then raise exception 'Not authorized'; end if;
+ if s<>'active' then r:='member'; end if;
+ update public.memberships set status=s,role=r,rank_id=rank where department_id=d and user_id=u;
+ if not found then raise exception 'Membership not found'; end if;
+ insert into public.audit_log(department_id,actor,action,detail) values(d,auth.uid(),'membership changed',jsonb_build_object('user',u,'status',s,'role',r,'rank',rank));
+end $$;
+
+create function public.rj_founder_departments() returns table(id uuid,name text,state text,archived_at timestamptz)
 language sql stable security definer set search_path='' as $$
- select p.id,p.display_name,k.acknowledged_at from public.rj_announcements n
- join public.profiles p on (case when n.targeted then exists(select 1 from public.rj_notice_recipients r where r.notice_id=a and r.user_id=p.id) else exists(select 1 from public.memberships m where m.department_id=n.department_id and m.user_id=p.id and m.status='active') end)
- left join public.rj_notice_ack k on k.notice_id=a and k.user_id=p.id
- where n.id=a and public.rj_notice_access(a,true) order by p.display_name
+ select d.id,d.name,d.state,d.archived_at from public.departments d where public.rj_is_founder() and (d.verified or d.archived_at is not null) order by d.name
 $$;
-create function public.rj_message_is_recipient(a uuid)
-returns boolean language sql stable security definer set search_path='' as $$
- select exists(select 1 from public.rj_announcements n where n.id=a and public.rj_notice_access(a,false) and (not n.targeted or exists(select 1 from public.rj_notice_recipients r where r.notice_id=a and r.user_id=auth.uid())))
-$$;
-create or replace function public.rj_acknowledge(a uuid)
-returns void language plpgsql security definer set search_path='' as $$
+
+create function public.rj_archive_department(d uuid,a boolean) returns void
+language plpgsql security definer set search_path='' as $$
+declare x public.departments%rowtype;
 begin
- if not public.rj_message_is_recipient(a) or not exists(select 1 from public.rj_announcements where id=a and critical and not archived) then raise exception 'Notice unavailable'; end if;
- insert into public.rj_notice_ack(notice_id,user_id) values(a,auth.uid()) on conflict do nothing;
+ select * into x from public.departments where id=d for update;
+ if not found or a is null then raise exception 'Department unavailable'; end if;
+ if a then
+  if not x.verified or x.archived_at is not null or not (public.rj_is_founder() or public.is_admin(d)) then raise exception 'Not authorized'; end if;
+  update public.departments set archived_at=now(),verified=false where id=d;
+  update public.rj_station_displays set revoked=true,call_id=null where department_id=d;
+  delete from public.rj_call_codes q using public.rj_calls c where q.call_id=c.id and c.department_id=d;
+ else
+  if not public.rj_is_founder() or x.archived_at is null then raise exception 'Founder restoration required'; end if;
+  update public.departments set archived_at=null,verified=true where id=d;
+ end if;
+ insert into public.audit_log(department_id,actor,action,detail) values(d,auth.uid(),case when a then 'department archived' else 'department restored' end,jsonb_build_object('archived',a));
 end $$;
-create policy rj_reply_read on public.rj_notice_replies for select to authenticated using(public.rj_notice_access(notice_id,false) and (user_id=auth.uid() or public.rj_notice_access(notice_id,true)));
-create function public.rj_message_reply(a uuid,b text)
-returns void language plpgsql security definer set search_path='' as $$
-begin
- if not public.rj_message_is_recipient(a) or not exists(select 1 from public.rj_announcements where id=a and not archived) then raise exception 'Message unavailable'; end if;
- insert into public.rj_notice_replies(notice_id,user_id,body) values(a,auth.uid(),trim(b));
-end $$;
-revoke all on function public.rj_message_roster(uuid),public.rj_publish_message(uuid,text,text,boolean,uuid[]),public.rj_message_recipients(uuid),public.rj_message_is_recipient(uuid),public.rj_message_reply(uuid,text) from public,anon,authenticated;
-grant execute on function public.rj_message_roster(uuid),public.rj_publish_message(uuid,text,text,boolean,uuid[]),public.rj_message_recipients(uuid),public.rj_message_is_recipient(uuid),public.rj_message_reply(uuid,text) to authenticated;
--- Keep the notification count restricted to actual recipients, including administrators.
-create function public.rj_message_pending(d uuid)
-returns bigint language sql stable security definer set search_path='' as $$
- select count(*) from public.rj_announcements n where n.department_id=d and n.critical and not n.archived and public.rj_message_is_recipient(n.id) and not exists(select 1 from public.rj_notice_ack k where k.notice_id=n.id and k.user_id=auth.uid())
-$$;
-revoke all on function public.rj_message_pending(uuid) from public,anon,authenticated;
-grant execute on function public.rj_message_pending(uuid) to authenticated;
+revoke all on function public.rj_leave_department(uuid),public.rj_founder_departments(),public.rj_archive_department(uuid,boolean) from public,anon,authenticated;
+grant execute on function public.rj_leave_department(uuid),public.rj_founder_departments(),public.rj_archive_department(uuid,boolean) to authenticated;
 commit;

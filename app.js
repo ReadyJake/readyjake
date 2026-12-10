@@ -41,7 +41,7 @@ async function manualForm(parent,d,historical,historyParent){
 let calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),calendarDay=dayKey(new Date()),scheduleOpen=false;
 function dayKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 async function loadTraining(){
- let id=current,parent=clear('trainingBody');$('trainingTitle').textContent=page==='records'?'My verified training':'Department calendar';if(page==='records'){await renderHistory(parent);return}
+ let id=current,parent=clear('trainingBody');$('trainingTitle').textContent=page==='records'?'My verified training':'Department calendar';if(page==='records'){await trainingRequirements(parent,id);await renderHistory(parent);return}
  let admin=can(id,'training');
  let toolbar=el('div','',parent);toolbar.className='calendar-toolbar';
  button('‹',toolbar,async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1);calendarDay=dayKey(calendarMonth);await loadTraining()}).setAttribute('aria-label','Previous month');
@@ -226,4 +226,38 @@ async function permissionEditor(d,x,row){
  const rows=await query(db.from('rj_officer_permissions').select('*').eq('department_id',d).eq('user_id',x.user_id));
  for(const [k,label] of Object.entries(permissionLabels)){const l=el('label','',panel),c=el('input','',l);c.type='checkbox';c.checked=rows.some(p=>p.permission===k);l.append(document.createTextNode(label));c.onchange=wrap(async()=>{const enabled=c.checked;c.disabled=true;try{await query(db.rpc('rj_set_permission',{d,u:x.user_id,k,enabled}));notice('Permission saved.')}catch(e){c.checked=!enabled;throw e}finally{c.disabled=false}});}
  button('Close',panel,()=>panel.remove());
+}
+
+// Alpha 0.4.10 — annual requirements and historical CSV import.
+async function trainingRequirements(parent,d){
+ const box=el('section','',parent);el('h2','Annual training requirements',box);
+ el('small','Verified records credited to this department only. Scheduled training years use UTC. Requirements apply to each selected year using current targets.',box);
+ const year=el('input','',el('label','Reporting year',box));year.type='number';year.min='1900';year.max='2100';year.value=new Date().getFullYear();
+ const results=el('div','',box);
+ async function progress(){let y=Number(year.value);if(!Number.isInteger(y)||y<1900||y>2100)throw Error('Enter a year from 1900 to 2100');const rows=await query(db.rpc('rj_requirement_progress',{d,y}));results.replaceChildren();if(!rows.length)el('p','No active requirements configured.',results);for(const r of rows){const line=el('div','',results);line.className='line';el('strong',r.label,line);el('p',durationText(Number(r.credited_minutes))+' / '+durationText(r.target_minutes),line);const meter=el('div','',line);meter.className='capacity-meter';el('div','',meter).style.width=Math.min(100,100*Number(r.credited_minutes)/r.target_minutes)+'%';el('small',Number(r.credited_minutes)>=r.target_minutes?'Complete':'Remaining: '+durationText(r.target_minutes-Number(r.credited_minutes)),line);}}
+ year.onchange=wrap(progress);await progress();
+ if(!can(d,'training'))return;
+ const admin=el('details','',box);admin.className='event-admin';el('summary','Training Requirements Admin',admin);
+ const form=el('div','',admin);const label=el('input','',el('label','Requirement name',form));label.maxLength=150;
+ const title=el('input','',el('label','Exact training title (blank = all verified training)',form));title.maxLength=150;
+ const h=el('input','',el('label','Annual target hours',form));h.type='number';h.min='0';h.max='8760';h.value='2';
+ const m=el('input','',el('label','Additional minutes',form));m.type='number';m.min='0';m.max='59';m.value='0';
+ button('Add requirement',form,async()=>{const total=Number(h.value)*60+Number(m.value);if(!label.value.trim()||!Number.isInteger(Number(h.value))||!Number.isInteger(Number(m.value))||Number(h.value)<0||Number(m.value)<0||Number(m.value)>59||total<1||total>525600)throw Error('Enter a valid name and duration');await query(db.from('rj_training_requirements').insert({department_id:d,label:label.value.trim(),match_title:title.value.trim(),target_minutes:total}));await loadTraining()});
+ const defs=await query(db.from('rj_training_requirements').select('*').eq('department_id',d).order('label'));for(const r of defs){let line=el('div','',admin);el('p',r.label+' · '+durationText(r.target_minutes)+(r.active?'':' · Archived'),line);button(r.active?'Archive':'Restore',line,async()=>{await query(db.from('rj_training_requirements').update({active:!r.active}).eq('id',r.id));await loadTraining()});}
+ const imp=el('details','',box);imp.className='event-admin';el('summary','Historical CSV import',imp);await historicalCSV(imp,d);
+}
+function parseTrainingCSV(s){
+ s=s.replace(/^\uFEFF/,'');let rows=[],row=[],field='',quoted=false,closed=false;
+ for(let i=0;i<s.length;i++){let c=s[i];if(quoted){if(c==='"'){if(s[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}
+ if(c==='"'){if(field||closed)throw Error('Unexpected quote in CSV');quoted=true;continue}if(c===','||c==='\n'||c==='\r'){row.push(field);field='';closed=false;if(c!==','){if(c==='\r'&&s[i+1]==='\n')i++;if(row.some(v=>v.trim()))rows.push(row);row=[]}continue}if(closed)throw Error('Unexpected characters after quoted field');field+=c;}
+ if(quoted)throw Error('Unclosed quoted field');row.push(field);if(row.some(v=>v.trim()))rows.push(row);return rows;
+}
+async function historicalCSV(parent,d){
+ const roster=await officerRoster(d,'training');const headers=['user_id','title','provider','completed_on','minutes','description'];
+ el('p','Use registered active member IDs. Dates: YYYY-MM-DD. Duration: total minutes. Up to 250 rows. Existing exact manual duplicates are skipped; your own records require another officer’s review.',parent);
+ function save(name,rows){const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=el('a','',document.body);a.href=url;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+ button('Download CSV template',parent,()=>save('readyjake-training-template.csv',[headers]));button('Download member ID roster',parent,()=>save('readyjake-member-ids.csv',[['user_id','display_name'],...roster.map(r=>[r.user_id,"'"+r.profiles.display_name])]));
+ const file=el('input','',el('label','Choose CSV file',parent));file.type='file';file.accept='.csv,text/csv';const preview=el('div','',parent);let ready=[];
+ file.onchange=()=>{ready=[];preview.replaceChildren()};
+ button('Preview import',parent,async()=>{ready=[];preview.replaceChildren();if(!file.files?.[0]||file.files[0].size>2000000)throw Error('Choose a CSV under 2 MB');let rows=parseTrainingCSV(await file.files[0].text());if(rows.shift()?.map(v=>v.trim()).join(',')!==headers.join(','))throw Error('Use the exact template headers');if(!rows.length||rows.length>250)throw Error('Import 1 to 250 rows');const ids=new Set(roster.map(r=>r.user_id));let parsed=rows.map((r,i)=>{if(r.length!==6)throw Error('Row '+(i+2)+': expected six columns');let [user_id,title,provider,completed_on,minutes,description]=r.map(v=>v.trim());let num=Number(minutes);if(!ids.has(user_id)||!title||title.length>150||!provider||provider.length>150||!/^\d{4}-\d{2}-\d{2}$/.test(completed_on)||completed_on>dayKey(new Date())||!Number.isInteger(num)||num<1||num>1440||description.length>4000)throw Error('Row '+(i+2)+': invalid member, title, provider, date or duration');return {user_id,title,provider,completed_on,minutes:num,description}});ready=parsed;el('h3',ready.length+' rows ready for review',preview);for(const r of ready)el('p',roster.find(x=>x.user_id===r.user_id).profiles.display_name+' · '+r.title+' · '+r.completed_on+' · '+durationText(r.minutes),preview);button('Confirm historical import',preview,async()=>{if(!ready.length)return;const result=await query(db.rpc('rj_import_training',{d,rows:ready}));ready=[];preview.replaceChildren();el('p',`Imported ${result.inserted}; skipped ${result.skipped} duplicates; ${result.pending} pending self-review.`,preview);notice('Historical import complete. Reopen Training records to refresh totals.')});});
 }

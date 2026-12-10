@@ -21,10 +21,10 @@ async function renderHistory(parent){
  let verified=manual.filter(r=>r.status==='verified');
  el('p','Total verified training: '+durationText([...rows,...verified].reduce((a,r)=>a+r.minutes,0)),parent);
  for(let r of rows)el('p',r.title+' · '+r.department+' · '+new Date(r.starts_at).toLocaleDateString()+' · '+durationText(r.minutes),parent);
- for(let r of manual){let card=el('section','',parent);el('strong',r.title,card);el('p',r.provider+' · '+r.completed_on+' · '+durationText(r.minutes)+' · '+r.status,card);if(r.description)el('p',r.description,card);if(r.review_note)el('p',r.review_note,card)}
+ for(let r of manual){let card=el('section','',parent);el('strong',r.title,card);el('p',r.provider+' · '+r.completed_on+' · '+durationText(r.minutes)+' · '+r.status,card);if(r.description)el('p',r.description,card);if(r.review_note)el('p',r.review_note,card);evidencePanel('training',r,card)}
  let allowed=[];for(let m of members.filter(m=>m.status==='active')){let flags=await query(db.from('modules').select('enabled').eq('department_id',m.department_id).eq('module','training_records'));if(flags.some(f=>f.enabled))allowed.push(m)}
  if(allowed.length){let controls=el('div','',parent), target=el('select','',controls);for(let m of allowed)el('option',depts.find(d=>d.id===m.department_id)?.name||m.department_id,target).value=m.department_id;if(allowed.some(m=>m.department_id===current))target.value=current;let form=el('div','',parent);button('+ Submit independent training',controls,async()=>{form.replaceChildren();await manualForm(form,target.value,false,parent)});}
- if(page==='records'&&allowed.some(m=>m.department_id===current&&m.role==='admin')){let form=el('div','',parent);button('+ Backload historical training',parent,async()=>{form.replaceChildren();await manualForm(form,current,true,parent)});el('h3','Department training review',parent);let pending=await query(db.from('rj_manual_training').select('*').eq('department_id',current).eq('status','pending'));let roster=await query(db.from('memberships').select('user_id,profiles(display_name)').eq('department_id',current));for(let r of pending){let card=el('section','',parent);el('strong',r.title,card);el('p',(roster.find(x=>x.user_id===r.user_id)?.profiles?.display_name||r.user_id)+' · '+r.provider+' · '+r.completed_on+' · '+durationText(r.minutes),card);el('p',r.description,card);if(r.user_id===user.id){el('p','Another administrator must review your record.',card);continue}for(let yes of [true,false])button(yes?'Verify':'Deny',card,async()=>{let note=prompt('Review note (optional)','');if(note===null)return;await query(db.rpc('rj_review_manual',{x:r.id,decision:yes,note}));await loadTraining()})}if(!pending.length)el('p','No pending submissions.',parent)}
+ if(page==='records'&&allowed.some(m=>m.department_id===current&&m.role==='admin')){let form=el('div','',parent);button('+ Backload historical training',parent,async()=>{form.replaceChildren();await manualForm(form,current,true,parent)});el('h3','Department training review',parent);let pending=await query(db.from('rj_manual_training').select('*').eq('department_id',current).eq('status','pending'));let roster=await query(db.from('memberships').select('user_id,profiles(display_name)').eq('department_id',current));for(let r of pending){let card=el('section','',parent);el('strong',r.title,card);el('p',(roster.find(x=>x.user_id===r.user_id)?.profiles?.display_name||r.user_id)+' · '+r.provider+' · '+r.completed_on+' · '+durationText(r.minutes),card);el('p',r.description,card);evidencePanel('training',r,card);if(r.user_id===user.id){el('p','Another administrator must review your record.',card);continue}for(let yes of [true,false])button(yes?'Verify':'Deny',card,async()=>{let note=prompt('Review note (optional)','');if(note===null)return;await query(db.rpc('rj_review_manual',{x:r.id,decision:yes,note}));await loadTraining()})}if(!pending.length)el('p','No pending submissions.',parent)}
 }
 async function manualForm(parent,d,historical,historyParent){
  el('h3',historical?'Historical department training':'Independent training submission',parent);
@@ -153,7 +153,7 @@ function qualificationState(q){
  let days=Math.round((Date.parse(q.expires_on+'T00:00:00Z')-Date.parse(dayKey(new Date())+'T00:00:00Z'))/86400000);
  return days<0?['Expired','#ff7777']:days<=90?[`Renewal due in ${days} days (${days<=30?'30':days<=60?'60':'90'}-day window)`,'#e4b56c']:['Current','#72d99a'];
 }
-function qualificationCard(q,parent){let box=el('div','',parent);box.className='line';el('strong',q.title,box);el('p',q.category+' · '+q.issuer,box);el('small','Earned: '+(q.earned_on||'Unknown')+' · Expiration: '+(q.expires_on|| (q.expiry_kind==='none'?'None':'Unknown')),box);let [state,color]=qualificationState(q);let p=el('p',state,box);p.style.color=color;if(q.credential_number)el('p','Credential #: '+q.credential_number,box);if(q.notes)el('p',q.notes,box);if(q.review_note)el('p','Review: '+q.review_note,box);return box;}
+function qualificationCard(q,parent){let box=el('div','',parent);box.className='line';el('strong',q.title,box);el('p',q.category+' · '+q.issuer,box);el('small','Earned: '+(q.earned_on||'Unknown')+' · Expiration: '+(q.expires_on|| (q.expiry_kind==='none'?'None':'Unknown')),box);let [state,color]=qualificationState(q);let p=el('p',state,box);p.style.color=color;if(q.credential_number)el('p','Credential #: '+q.credential_number,box);if(q.notes)el('p',q.notes,box);if(q.review_note)el('p','Review: '+q.review_note,box);evidencePanel('qualification',q,box);return box;}
 async function personalQualifications(){
  $('personalQualifications')?.remove();let box=el('section','',$('personal'));box.id='personalQualifications';el('h2','My qualifications',box);if(!profile){el('p','Save your profile first.',box);return;}
  let rows=await query(db.from('rj_qualifications').select('*').eq('user_id',user.id).order('entered_at',{ascending:false}));for(let q of rows){let card=qualificationCard(q,box);el('small','Review department: '+(depts.find(d=>d.id===q.department_id)?.name||'Former department'),card);}if(!rows.length)el('p','No qualifications recorded.',box);
@@ -183,4 +183,36 @@ async function renderGeneralEvent(e,parent){let box=el('section','',parent);box.
  let rows=e.attendance_enabled?await query(db.from('rj_calendar_attendance').select('*').eq('event_id',e.id)):[];if(e.attendance_enabled)el('p',rows.some(x=>x.user_id===user.id)?'Your attendance: recorded':'Your attendance: not recorded',box);if(!admin)return;let details=el('details','',box);details.className='event-admin';el('summary','Event Admin',details);let panel=el('div','',details);panel.className='event-admin-panel';let roster=await query(db.rpc('rj_calendar_invitable',{e:e.id}));if(e.rsvp_enabled){let r=await query(db.from('rj_calendar_rsvp').select('*').eq('event_id',e.id));let list=el('details','',panel);el('summary','Individual RSVP responses ('+r.length+')',list);for(let x of r)el('p',(roster.find(y=>y.user_id===x.user_id)?.display_name||'Former member')+' · '+x.response,list);}
  if(e.attendance_enabled){el('p','Recorded attendees: '+rows.length,panel);for(let x of rows)el('p',(roster.find(y=>y.user_id===x.user_id)?.display_name||'Former member')+' · '+x.source,panel);if(!e.cancelled&&e.qr_enabled&&start.getTime()-1800000<=Date.now()&&end.getTime()+1800000>Date.now())button('Show QR check-in (15 min)',panel,async()=>{let token=await query(db.rpc('rj_calendar_open',{e:e.id}));let url=new URL(location.origin+location.pathname);url.searchParams.set('calendar_checkin',token);panel.querySelector('.qr-display')?.remove();let div=el('div','',panel);div.className='qr-display';let lib=await import('https://esm.sh/qrcode@1.5.4');let img=el('img','',div);img.alt='Attendance QR';img.style.cssText='width:240px;max-width:100%';img.src=await (lib.default||lib).toDataURL(url.toString(),{width:300,margin:4});el('p','Expires in 15 minutes.',div);let link=el('a','Open check-in link',div);link.href=url.toString();link.style.color='#f0d39a';});if(!e.cancelled&&start<=new Date())button('Back-enter attendees',panel,()=>{let form=el('div','',panel),checks=[];for(let x of roster.filter(x=>!rows.some(y=>y.user_id===x.user_id))){let label=el('label','',form),c=el('input','',label);c.type='checkbox';c.value=x.user_id;label.append(document.createTextNode(x.display_name));checks.push(c);}button('Save attendance',form,async()=>{await query(db.rpc('rj_calendar_back',{e:e.id,people:checks.filter(x=>x.checked).map(x=>x.value)}));await loadTraining()});button('Close',form,()=>form.remove());});}
  if(!e.cancelled)button('Cancel event',panel,async()=>{if(confirm('Cancel this event?')){await query(db.rpc('rj_calendar_cancel',{e:e.id}));await loadTraining()}});
+}
+
+// Alpha 0.4.8 — private supporting evidence, loaded on demand.
+function evidencePanel(kind,record,parent){
+ const detail=el('details','',parent); detail.className='evidence-panel';
+ el('summary','Supporting documents',detail); const body=el('div','',detail);
+ const prefix=kind+'/'+record.id;
+ async function load(){
+  body.replaceChildren();
+  const files=await query(db.storage.from('rj-evidence').list(prefix,{limit:100,sortBy:{column:'name',order:'asc'}}));
+  for(const file of files){
+   if(!file.id)continue;
+   const name=file.name.slice(37);const row=el('div','',body);
+   button('Download '+name,row,async()=>{
+    const blob=await query(db.storage.from('rj-evidence').download(prefix+'/'+file.name));
+    const url=URL.createObjectURL(blob); const a=el('a','',document.body); a.href=url;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   });
+  }
+  if(!files.length)el('p','No supporting documents uploaded.',body);
+  const canWrite=record.status==='pending'&&members.some(m=>m.department_id===record.department_id&&m.status==='active'&&(m.role==='admin'||record.user_id===user.id));
+  if(canWrite){
+   const input=el('input','',el('label','Add certificate or evidence (PDF, JPG, PNG; up to 10 MB)',body)); input.type='file';input.accept='.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
+   button('Upload document',body,async()=>{
+    const file=input.files?.[0];if(!file)throw Error('Choose a file first');
+    if(!['application/pdf','image/jpeg','image/png'].includes(file.type)||file.size>10485760||file.size===0)throw Error('Choose a nonempty PDF, JPEG or PNG up to 10 MB');
+    const name=file.name.replace(/[^A-Za-z0-9_.-]/g,'_').slice(0,120)||'document';
+    await query(db.storage.from('rj-evidence').upload(prefix+'/'+crypto.randomUUID()+'_'+name,file,{contentType:file.type,upsert:false}));
+    await load();notice('Supporting document uploaded.');
+   });
+  }else el('small','Documents are read-only after review.',body);
+ }
+ detail.addEventListener('toggle',()=>{if(detail.open)wrap(load)()});
 }

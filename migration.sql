@@ -1,66 +1,59 @@
 begin;
-create table public.rj_announcements (
- id uuid primary key default gen_random_uuid(), department_id uuid not null references public.departments(id),
- title text not null check(length(trim(title)) between 1 and 150), body text not null check(length(trim(body)) between 1 and 4000),
- critical boolean not null default false, archived boolean not null default false,
- created_by uuid not null references public.profiles(id), created_at timestamptz not null default now()
+alter table public.modules drop constraint if exists modules_module_check;
+alter table public.modules add constraint modules_module_check check(module in ('personnel','training_calendar','training_records','district_calendar','inventory','expiration_tracking','apparatus','inspections','preplans','documents','communications','maintenance','reports','attendance','calls'));
+create table public.rj_calls (
+ id uuid primary key default gen_random_uuid(),
+ department_id uuid not null references public.departments(id),
+ incident_number text not null check(length(trim(incident_number)) between 1 and 80),
+ kind text not null check(length(trim(kind)) between 1 and 100),
+ started_at timestamptz not null,
+ ended_at timestamptz check(ended_at>=started_at),
+ cancelled boolean not null default false,
+ created_by uuid not null references public.profiles(id),
+ unique(department_id,id)
 );
-create table public.rj_notice_ack (
- notice_id uuid not null references public.rj_announcements(id), user_id uuid not null references public.profiles(id),
- acknowledged_at timestamptz not null default now(), primary key(notice_id,user_id)
+create unique index rj_call_number_unique on public.rj_calls(department_id,lower(trim(incident_number)));
+create table public.rj_call_attendance (
+ department_id uuid not null,
+ call_id uuid not null,
+ user_id uuid not null,
+ assignment text not null check(assignment in ('Scene','Station','Standby','Other')),
+ minutes integer check(minutes between 0 and 10080),
+ recorded_by uuid not null references public.profiles(id),
+ recorded_at timestamptz not null default now(),
+ primary key(call_id,user_id),
+ foreign key(department_id,call_id) references public.rj_calls(department_id,id),
+ foreign key(department_id,user_id) references public.memberships(department_id,user_id)
 );
-create function public.rj_notice_access(a uuid,manage boolean) returns boolean language sql stable security definer set search_path='' as $$
- select exists(select 1 from public.rj_announcements n where n.id=a and public.rj_module(n.department_id,'communications') and public.is_member(n.department_id) and (not manage or public.is_admin(n.department_id)) and (not n.archived or public.is_admin(n.department_id)))
+create function public.rj_call_manage(d uuid) returns boolean language sql stable security definer set search_path='' as $$
+ select public.rj_can(d,'attendance') and public.rj_module(d,'calls')
 $$;
-alter table public.rj_announcements enable row level security;
-alter table public.rj_notice_ack enable row level security;
-revoke all on public.rj_announcements,public.rj_notice_ack from public,anon,authenticated;
-grant select on public.rj_announcements,public.rj_notice_ack to authenticated;
-grant insert(department_id,title,body,critical,created_by),update(archived) on public.rj_announcements to authenticated;
-create policy rj_notice_read on public.rj_announcements for select to authenticated using(public.rj_notice_access(id,false));
-create policy rj_notice_insert on public.rj_announcements for insert to authenticated with check(public.is_admin(department_id) and public.rj_module(department_id,'communications') and created_by=auth.uid());
-create policy rj_notice_archive on public.rj_announcements for update to authenticated using(public.rj_notice_access(id,true)) with check(public.is_admin(department_id) and public.rj_module(department_id,'communications'));
-create policy rj_ack_read on public.rj_notice_ack for select to authenticated using(public.rj_notice_access(notice_id,false) and (user_id=auth.uid() or public.rj_notice_access(notice_id,true)));
-create function public.rj_acknowledge(a uuid) returns void language plpgsql security definer set search_path='' as $$
+alter table public.rj_calls enable row level security;
+alter table public.rj_call_attendance enable row level security;
+revoke all on public.rj_calls,public.rj_call_attendance from public,anon,authenticated;
+grant select on public.rj_calls,public.rj_call_attendance to authenticated;
+grant insert(department_id,incident_number,kind,started_at,ended_at,created_by),update(incident_number,kind,started_at,ended_at,cancelled) on public.rj_calls to authenticated;
+create policy rj_calls_read on public.rj_calls for select to authenticated using(public.is_member(department_id) and public.rj_module(department_id,'calls'));
+create policy rj_calls_insert on public.rj_calls for insert to authenticated with check(public.rj_call_manage(department_id) and created_by=auth.uid() and started_at<=now());
+create policy rj_calls_update on public.rj_calls for update to authenticated using(public.rj_call_manage(department_id)) with check(public.rj_call_manage(department_id) and started_at<=now());
+create policy rj_call_attendance_read on public.rj_call_attendance for select to authenticated using(public.is_member(department_id) and public.rj_module(department_id,'calls') and (user_id=auth.uid() or public.rj_call_manage(department_id)));
+create trigger rj_calls_audit after insert or update on public.rj_calls for each row execute function public.log_change();
+create function public.rj_call_roster(d uuid) returns table(user_id uuid,display_name text) language sql stable security definer set search_path='' as $$
+ select m.user_id,p.display_name from public.memberships m join public.profiles p on p.id=m.user_id where m.department_id=d and m.status='active' and public.rj_call_manage(d) order by p.display_name
+$$;
+create function public.rj_record_call(c uuid,u uuid,a text,m integer,remove_entry boolean) returns void language plpgsql security definer set search_path='' as $$
+declare x public.rj_calls%rowtype;
 begin
- if not public.rj_notice_access(a,false) or not exists(select 1 from public.rj_announcements where id=a and critical and not archived) then raise exception 'Notice unavailable'; end if;
- insert into public.rj_notice_ack(notice_id,user_id) values(a,auth.uid()) on conflict do nothing;
+ select * into x from public.rj_calls where id=c for update;
+ if not found or not public.rj_call_manage(x.department_id) or x.cancelled or remove_entry is null then raise exception 'Call unavailable'; end if;
+ if remove_entry then
+  delete from public.rj_call_attendance where call_id=c and user_id=u;
+ else
+  if not exists(select 1 from public.memberships where department_id=x.department_id and user_id=u and status='active') then raise exception 'Member is not active'; end if;
+  insert into public.rj_call_attendance(department_id,call_id,user_id,assignment,minutes,recorded_by) values(x.department_id,c,u,a,m,auth.uid()) on conflict(call_id,user_id) do update set assignment=excluded.assignment,minutes=excluded.minutes,recorded_by=excluded.recorded_by,recorded_at=now();
+ end if;
+ insert into public.audit_log(department_id,actor,action,detail) values(x.department_id,auth.uid(),'call attendance changed',jsonb_build_object('call',c,'member',u,'assignment',a,'minutes',m,'removed',remove_entry));
 end $$;
-create trigger rj_notice_audit after insert or update on public.rj_announcements for each row execute function public.log_change();
-revoke all on function public.rj_notice_access(uuid,boolean),public.rj_acknowledge(uuid) from public,anon,authenticated;
-grant execute on function public.rj_notice_access(uuid,boolean),public.rj_acknowledge(uuid) to authenticated;
--- Private department document library. Object names are department UUID / random UUID_filename.
-insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('rj-documents','rj-documents',false,10485760,array['application/pdf','image/jpeg','image/png']) on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
-create function public.rj_document_access(p text,manage boolean) returns boolean language plpgsql stable security definer set search_path='' as $$
-declare parts text[]:=string_to_array(p,'/'); d uuid;
-begin
- if auth.uid() is null or cardinality(parts)<>2 or parts[1]!~'^[0-9a-fA-F-]{36}$' or parts[2]!~'^[0-9a-fA-F-]{36}_[A-Za-z0-9_.-]{1,120}$' then return false; end if;
- begin d:=parts[1]::uuid; exception when invalid_text_representation then return false; end;
- return public.rj_module(d,'documents') and public.is_member(d) and (not manage or public.is_admin(d));
-end $$;
-revoke all on function public.rj_document_access(text,boolean) from public,anon,authenticated;
-grant execute on function public.rj_document_access(text,boolean) to authenticated;
--- Listing storage folders requires a separate path check; only department members can list.
-create function public.rj_document_read(p text) returns boolean language plpgsql stable security definer set search_path='' as $$
-declare d uuid; first_part text:=split_part(p,'/',1);
-begin
- if auth.uid() is null or first_part!~'^[0-9a-fA-F-]{36}$' then return false; end if;
- begin d:=first_part::uuid; exception when invalid_text_representation then return false; end;
- return public.is_member(d) and public.rj_module(d,'documents');
-end $$;
-revoke all on function public.rj_document_read(text) from public,anon,authenticated;
-grant execute on function public.rj_document_read(text) to authenticated;
-create policy rj_documents_read on storage.objects for select to authenticated using(bucket_id='rj-documents' and public.rj_document_read(name));
-create policy rj_documents_insert on storage.objects for insert to authenticated with check(bucket_id='rj-documents' and public.rj_document_access(name,true));
-create policy rj_documents_delete on storage.objects for delete to authenticated using(bucket_id='rj-documents' and public.rj_document_access(name,true));
--- Administrative aggregate report; no cross-department data.
-create function public.rj_department_report(d uuid,y integer) returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare out jsonb;
-begin
- if not public.is_admin(d) or not public.rj_module(d,'reports') or y not between 1900 and 2200 then raise exception 'Report unavailable'; end if;
- select jsonb_build_object('active_members',(select count(*) from public.memberships where department_id=d and status='active'), 'verified_training_minutes',case when public.rj_module(d,'training_records') then (select coalesce(sum(v.minutes),0) from (select r.minutes from public.rj_training_records r join public.rj_training_events e on e.id=r.event_id where e.department_id=d and not e.cancelled and extract(year from e.starts_at at time zone 'UTC')=y union all select m.minutes from public.rj_manual_training m where m.department_id=d and m.status='verified' and extract(year from m.completed_on)=y) v) end,'active_assets',case when public.rj_module(d,'inventory') then (select count(*) from public.rj_issued_equipment where department_id=d and condition<>'Retired') end,'open_work_orders',case when public.rj_module(d,'maintenance') then (select count(*) from public.rj_maintenance_orders where department_id=d and status not in ('Resolved','Cancelled')) end,'apparatus_in_service',case when public.rj_module(d,'apparatus') then (select count(*) from public.rj_apparatus where department_id=d and status='In service') end) into out;
- return out;
-end $$;
-revoke all on function public.rj_department_report(uuid,integer) from public,anon,authenticated;
-grant execute on function public.rj_department_report(uuid,integer) to authenticated;
+revoke all on function public.rj_call_manage(uuid),public.rj_call_roster(uuid),public.rj_record_call(uuid,uuid,text,integer,boolean) from public,anon,authenticated;
+grant execute on function public.rj_call_manage(uuid),public.rj_call_roster(uuid),public.rj_record_call(uuid,uuid,text,integer,boolean) to authenticated;
 commit;

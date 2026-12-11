@@ -1,1 +1,3 @@
-ReadyJake Beta I RC3.3 — messaging interface. Deploy index.html and app.js. Requires RC3.2 migration already installed; no new SQL. Test officer conversations, department member replies, admin per-member replies, acknowledgment, archive, unread counts, failed-send draft retention, closing composer, mobile keyboard and cross-department access. Network inbox has subject/participants but no last-message preview without a new RPC. Polling is foreground only; push is deferred.
+ReadyJake Beta I RC3.3.1 — automatic private reply selection
+Replace index.html and app.js. No new SQL; RC3.2 migration required.
+Single recipient opens automatically; broadcasts open latest unread eligible reply or latest existing reply. Other private threads remain separate. Live account testing required.

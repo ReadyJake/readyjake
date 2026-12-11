@@ -444,8 +444,18 @@ async function loadOfficeModule(key, archivedView=false){
  }else if(key==='treasurer'){await loadTreasurer(d,host);
  }else if(key==='minutes'){await loadMinutes(d,host);
  }else if(key==='documents'){
-  const bucket=db.storage.from('rj-documents');let files=[],offset=0;while(true){const batch=await query(bucket.list(d,{limit:100,offset,sortBy:{column:'name',order:'asc'}}));files.push(...batch);if(batch.length<100)break;offset+=100;}if(current!==d||page!==key)return;
-  if(admin){const f=el('details','',host);el('summary','+ Upload department document',f);el('p','PDF, JPEG or PNG; up to 10 MB. All active department members can read these documents.',f);const input=el('input','',f);input.type='file';input.accept='.pdf,.jpg,.jpeg,.png';button('Upload',f,async()=>{const file=input.files[0];if(!file||file.size>10485760||!['application/pdf','image/jpeg','image/png'].includes(file.type))throw Error('Select a PDF, JPEG or PNG up to 10 MB');const name=file.name.replace(/[^A-Za-z0-9_.-]/g,'_').slice(-120);await query(bucket.upload(d+'/'+crypto.randomUUID()+'_'+name,file,{contentType:file.type,upsert:false}));await loadOfficeModule(key)});}
+  const bucket=db.storage.from('rj-documents');
+  if(admin){
+   const panel=el('div','',host);panel.className='document-upload';
+   const f=el('div','',panel);f.hidden=true;
+   const toggle=button('+ Upload Document / SOG',panel,()=>{f.hidden=!f.hidden;toggle.textContent=f.hidden?'+ Upload Document / SOG':'Close upload';toggle.setAttribute('aria-expanded',String(!f.hidden));if(f.hidden){input.value='';status.textContent='';}});toggle.className='document-upload-toggle';toggle.setAttribute('aria-expanded','false');panel.prepend(toggle);
+   el('p','PDF, JPEG or PNG · Up to 10 MB · Visible to active department members.',f);
+   const input=el('input','',f);input.type='file';input.accept='.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';input.setAttribute('aria-label','Choose department document or SOG');
+   const status=el('p','',f);status.setAttribute('role','status');
+   const upload=button('Upload selected file',f,async()=>{if(current!==d||page!==key)return;status.textContent='';const file=input.files[0];if(!file||file.size>10485760||!['application/pdf','image/jpeg','image/png'].includes(file.type)){status.textContent='Select a PDF, JPEG or PNG up to 10 MB.';return;}upload.disabled=true;toggle.disabled=true;try{status.textContent='Uploading…';const name=file.name.replace(/[^A-Za-z0-9_.-]/g,'_').slice(-120)||'document';await query(bucket.upload(d+'/'+crypto.randomUUID()+'_'+name,file,{contentType:file.type,upsert:false}));if(current===d&&page===key){await loadOfficeModule(key);notice('Document uploaded successfully.');}}catch(e){status.textContent=e.message||String(e);}finally{upload.disabled=false;toggle.disabled=false;}});upload.className='document-upload-submit';
+  }else el('p','Department documents are read-only for members. Contact a department administrator to upload a document.',host);
+  const list=el('div','',host);let files=[],offset=0;try{while(true){const batch=await query(bucket.list(d,{limit:100,offset,sortBy:{column:'name',order:'asc'}}));files.push(...batch);if(batch.length<100)break;offset+=100;}}catch(e){if(current===d&&page===key)el('p','Unable to load documents: '+(e.message||String(e)),list);return;}if(current!==d||page!==key)return;
+
   for(const f of files.filter(x=>x.id)){const r=el('div',f.name.slice(37),host);r.className='line';button('Download',r,async()=>{const blob=await query(bucket.download(d+'/'+f.name));const url=URL.createObjectURL(blob),a=el('a','',document.body);a.href=url;a.download=f.name.slice(37);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)});if(admin)button('Delete',r,async()=>{if(!confirm('Permanently delete this document?'))return;await query(bucket.remove([d+'/'+f.name]));await loadOfficeModule(key)});}if(!files.length)el('p','No department documents uploaded.',host);
  }else{
   if(!admin){el('p','Reports are available to department administrators.',host);return;}

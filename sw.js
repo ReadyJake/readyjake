@@ -7,7 +7,7 @@ self.addEventListener('push', event => {
   try { data = event.data?.json() || {}; } catch (_) {}
   const labels = {
     messages: 'New message', replies: 'New reply', critical: 'Important department notice',
-    cancellations: 'Event cancelled', events: 'New calendar event', test: 'Test notification'
+    cancellations: 'Event cancelled', events: 'New calendar event', registrations: 'New account registered', membership_requests: 'New membership request', department_requests: 'New department application', test: 'Test notification'
   };
   const category = Object.prototype.hasOwnProperty.call(labels,data.category) ? data.category : '';
   const body = category === 'test' ? 'Your ReadyJake phone notifications are working.' : 'Open ReadyJake to view the update.';

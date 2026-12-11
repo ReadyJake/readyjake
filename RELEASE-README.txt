@@ -1,4 +1,2 @@
-ReadyJake Beta I RC4.6.2 — attendance and QR scanner
-Install migration.sql in Supabase first, then replace index.html and app.js in GitHub. Keep existing sw.js, push-config.js, manifest and icons. Assumes RC4.6/RC4.6.1 and earlier migrations installed.
-QR scanner uses native BarcodeDetector when available and pinned jsQR 1.4.0 via esm.sh otherwise. Requires HTTPS and camera permission; paste link/UUID fallback. No camera images uploaded by scanner. Live device and database testing outstanding.
-Manual bulk recording is atomic, does not overwrite verified attendance and excludes own attendance. Another authorized officer must verify/correct own records. Existing attendance records preserved; existing pending submissions with verified attendance reconciled. Individual correction available separately.
+ReadyJake Beta I RC4.6.3 — QR scanner dashboard placement
+Replace index.html and app.js only. Assumes RC4.6.2 migration already installed; no new SQL. Scanner remains available for all active members under Calendar & attendance, even when its other modules are disabled. No changes to scanner logic.

@@ -1,44 +1,67 @@
 begin;
--- RC4.6.2: keep manual attendance and self-submissions consistent.
-create or replace function public.rj_record_call(c uuid,u uuid,a text,m integer,remove_entry boolean)
-returns void language plpgsql security definer set search_path='' as $$
-declare x public.rj_calls%rowtype;
+
+alter table public.rj_issued_equipment
+  add column if not exists barcode_value text not null default '';
+
+create unique index if not exists rj_issued_equipment_department_barcode_unique
+  on public.rj_issued_equipment(department_id, lower(btrim(barcode_value)))
+  where barcode_value is not null and btrim(barcode_value)<>'';
+
+create or replace function public.rj_electronics_save(d uuid,e uuid,items jsonb) returns integer language plpgsql security definer set search_path='' as $$
+declare j jsonb; x public.rj_issued_equipment%rowtype; n public.rj_issued_equipment%rowtype; cnt integer:=0; saved uuid;
 begin
- select * into x from public.rj_calls where id=c for update;
- if not found or not public.rj_call_manage(x.department_id) or x.cancelled or remove_entry is null then raise exception 'Call unavailable'; end if;
- if u is null or u=auth.uid() then raise exception 'Another authorized officer must record or correct your attendance'; end if;
- if remove_entry then
-  delete from public.rj_call_attendance where call_id=c and user_id=u;
-  update public.rj_call_submissions set status='denied' where call_id=c and user_id=u and status='approved';
- else
-  if a is null or a not in ('Scene','Station','Standby','Other') or (m is not null and m not between 0 and 10080) then raise exception 'Invalid assignment or duration'; end if;
-  if not exists(select 1 from public.memberships where department_id=x.department_id and user_id=u and status='active') then raise exception 'Member is not active'; end if;
-  insert into public.rj_call_attendance(department_id,call_id,user_id,assignment,minutes,recorded_by) values(x.department_id,c,u,a,m,auth.uid())
-  on conflict(call_id,user_id) do update set assignment=excluded.assignment,minutes=excluded.minutes,recorded_by=excluded.recorded_by,recorded_at=now();
-  update public.rj_call_submissions set status='approved' where call_id=c and user_id=u and status='pending';
- end if;
- insert into public.audit_log(department_id,actor,action,detail) values(x.department_id,auth.uid(),'call attendance changed',jsonb_build_object('call',c,'member',u,'assignment',a,'minutes',m,'removed',remove_entry));
+ if not public.rj_electronics_manage(d) then raise exception 'Not authorized'; end if;
+ if jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) not between 1 and 250 or (e is not null and jsonb_array_length(items)<>1) then raise exception 'Expected 1–250 items'; end if;
+ perform pg_advisory_xact_lock(hashtext('rj-electronics:'||d::text));
+ for j in select value from jsonb_array_elements(items) loop
+  if e is not null then
+   select * into x from public.rj_issued_equipment where id=e and department_id=d and public.rj_electronics_category(category) for update;
+   if not found then raise exception 'Equipment unavailable'; end if;
+  else
+   x:=null;
+  end if;
+  n:=jsonb_populate_record(x,j);
+  if not coalesce(public.rj_electronics_category(n.category),false) or coalesce(length(trim(n.item)),0) not between 1 and 150 then raise exception 'Valid equipment name and category required'; end if;
+  if exists(
+    select 1
+    from public.rj_issued_equipment a
+    where a.department_id=d
+      and a.id is distinct from e
+      and (
+        (nullif(trim(n.asset_number),'') is not null and lower(trim(a.asset_number))=lower(trim(n.asset_number)))
+        or (nullif(trim(n.serial_number),'') is not null and lower(trim(a.serial_number))=lower(trim(n.serial_number)) and lower(trim(a.manufacturer))=lower(trim(coalesce(n.manufacturer,''))))
+        or (nullif(trim(n.barcode_value),'') is not null and lower(trim(a.barcode_value))=lower(trim(n.barcode_value)))
+      )
+  ) then raise exception 'Duplicate equipment number, barcode, or manufacturer/serial: %',n.item; end if;
+  if e is null then
+   insert into public.rj_issued_equipment(
+     department_id,item,category,asset_number,barcode_value,manufacturer,model,serial_number,location,service_section,condition,
+     purchased_on,replacement_on,replacement_cost,inspection_due,notes,electronic_id,programmed_on,firmware,battery_condition,
+     battery_replace_on,warranty_until,verified_on
+   )
+   values(
+     d,trim(n.item),n.category,coalesce(n.asset_number,''),coalesce(n.barcode_value,''),coalesce(n.manufacturer,''),coalesce(n.model,''),
+     coalesce(n.serial_number,''),coalesce(n.location,''),coalesce(n.service_section,'unclassified'),coalesce(n.condition,'Unknown'),
+     n.purchased_on,n.replacement_on,n.replacement_cost,n.inspection_due,coalesce(n.notes,''),coalesce(n.electronic_id,''),
+     n.programmed_on,coalesce(n.firmware,''),coalesce(n.battery_condition,''),n.battery_replace_on,n.warranty_until,n.verified_on
+   ) returning id into saved;
+  else
+   update public.rj_issued_equipment
+      set item=trim(n.item),category=n.category,asset_number=n.asset_number,barcode_value=coalesce(n.barcode_value,''),manufacturer=n.manufacturer,
+          model=n.model,serial_number=n.serial_number,location=n.location,service_section=n.service_section,condition=n.condition,
+          purchased_on=n.purchased_on,replacement_on=n.replacement_on,replacement_cost=n.replacement_cost,inspection_due=n.inspection_due,
+          notes=n.notes,electronic_id=n.electronic_id,programmed_on=n.programmed_on,firmware=n.firmware,
+          battery_condition=n.battery_condition,battery_replace_on=n.battery_replace_on,warranty_until=n.warranty_until,
+          verified_on=n.verified_on
+    where id=e;
+   saved:=e;
+  end if;
+  insert into public.rj_electronics_history(equipment_id,department_id,actor,action,detail)
+  values(saved,d,auth.uid(),case when e is null then 'Added' else 'Updated' end,
+    jsonb_build_object('item',n.item,'category',n.category,'condition',n.condition,'barcode_value',coalesce(n.barcode_value,'')));
+  cnt:=cnt+1;
+ end loop;
+ return cnt;
 end $$;
 
--- Atomic bulk recording. No existing verified record is overwritten.
-create or replace function public.rj_record_call_bulk(c uuid,people uuid[],a text,m integer)
-returns integer language plpgsql security definer set search_path='' as $$
-declare x public.rj_calls%rowtype; person uuid; total integer:=0;
-begin
- select * into x from public.rj_calls where id=c for update;
- if not found or not public.rj_call_manage(x.department_id) or x.cancelled then raise exception 'Call unavailable'; end if;
- if people is null or cardinality(people) not between 1 and 250 or array_position(people,null) is not null then raise exception 'Select 1 to 250 responders'; end if;
- if auth.uid()=any(people) then raise exception 'Submit your own attendance for independent review'; end if;
- for person in select distinct v from unnest(people) as p(v) order by v loop
-  if exists(select 1 from public.rj_call_attendance where call_id=c and user_id=person) then raise exception 'A selected member already has verified attendance; refresh and try again'; end if;
-  perform public.rj_record_call(c,person,a,m,false);
-  total:=total+1;
- end loop;
- return total;
-end $$;
-revoke all on function public.rj_record_call(uuid,uuid,text,integer,boolean),public.rj_record_call_bulk(uuid,uuid[],text,integer) from public,anon,authenticated;
-grant execute on function public.rj_record_call(uuid,uuid,text,integer,boolean),public.rj_record_call_bulk(uuid,uuid[],text,integer) to authenticated;
--- Reconcile pre-existing pending submissions that already have verified attendance.
-update public.rj_call_submissions s set status='approved'
-where s.status='pending' and exists(select 1 from public.rj_call_attendance a where a.call_id=s.call_id and a.user_id=s.user_id);
 commit;

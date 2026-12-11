@@ -1,55 +1,74 @@
 begin;
-alter table public.rj_officer_permissions drop constraint rj_officer_permissions_permission_check;
-alter table public.rj_officer_permissions add constraint rj_officer_permissions_permission_check check(permission in ('training','events','attendance','qualifications','equipment','treasurer','secretary','station','network'));
-create or replace function public.rj_set_permission(d uuid,u uuid,k text,enabled boolean) returns void language plpgsql security definer set search_path='' as $$
+-- Founder-only usage metrics. No payment collection or quota enforcement.
+create table public.rj_cost_settings (
+ id boolean primary key default true check(id),
+ monthly_cost numeric(12,2) not null default 0 check(monthly_cost>=0),
+ annual_fee numeric(12,2) not null default 120 check(annual_fee>=0),
+ storage_warning_mb integer not null default 250 check(storage_warning_mb>0),
+ refresh_seconds integer not null default 10 check(refresh_seconds between 1 and 3600)
+);
+insert into public.rj_cost_settings default values;
+create table public.rj_push_daily_usage (
+ day date not null,
+ department_id uuid not null,
+ jobs bigint not null default 0,
+ primary key(day,department_id)
+);
+alter table public.rj_cost_settings enable row level security;
+alter table public.rj_push_daily_usage enable row level security;
+revoke all on public.rj_cost_settings,public.rj_push_daily_usage from public,anon,authenticated;
+create function public.rj_cost_push_meter() returns trigger language plpgsql security definer set search_path='' as $$
 begin
- if not public.is_admin(d) or enabled is null or k is null or k not in ('training','events','attendance','qualifications','equipment','treasurer','secretary','station','network') or not exists(select 1 from public.memberships where department_id=d and user_id=u and status='active') then raise exception 'Not authorized or invalid member/permission'; end if;
- if enabled then insert into public.rj_officer_permissions values(d,u,k) on conflict do nothing; else delete from public.rj_officer_permissions where department_id=d and user_id=u and permission=k; end if;
- insert into public.audit_log(department_id,actor,action,detail) values(d,auth.uid(),'officer permission changed',jsonb_build_object('member',u,'permission',k,'enabled',enabled));
+ insert into public.rj_push_daily_usage(day,department_id,jobs)
+ values((new.created_at at time zone 'UTC')::date,coalesce(new.department_id,'00000000-0000-0000-0000-000000000000'::uuid),1)
+ on conflict(day,department_id) do update set jobs=rj_push_daily_usage.jobs+1;
+ return new;
+exception when others then
+ raise warning 'ReadyJake usage meter failed: %',sqlstate;
+ return new;
 end $$;
-
--- Network eligibility is explicitly delegated, not inferred from rank text.
-create function public.rj_network_officer(d uuid,u uuid) returns boolean language sql stable security definer set search_path='' as $$
- select exists(select 1 from public.memberships m join public.departments t on t.id=m.department_id where m.department_id=d and m.user_id=u and m.status='active' and t.verified and t.archived_at is null and (m.role='admin' or exists(select 1 from public.rj_officer_permissions p where p.department_id=d and p.user_id=u and p.permission='network')));
-$$;
-create table public.rj_network_threads(id uuid primary key default gen_random_uuid(), subject text not null check(length(trim(subject)) between 1 and 200), created_at timestamptz not null default now());
-create table public.rj_network_people(thread_id uuid references public.rj_network_threads(id),department_id uuid not null references public.departments(id),user_id uuid not null references public.profiles(id),primary key(thread_id,user_id));
-create table public.rj_network_messages(id uuid primary key default gen_random_uuid(),thread_id uuid not null references public.rj_network_threads(id),sender uuid not null references public.profiles(id),body text not null check(length(trim(body)) between 1 and 4000),created_at timestamptz not null default now(),foreign key(thread_id,sender) references public.rj_network_people(thread_id,user_id));
-create table public.rj_network_reads(message_id uuid references public.rj_network_messages(id),user_id uuid references public.profiles(id),primary key(message_id,user_id));
-alter table public.rj_network_threads enable row level security;
-alter table public.rj_network_people enable row level security;
-alter table public.rj_network_messages enable row level security;
-alter table public.rj_network_reads enable row level security;
-revoke all on public.rj_network_threads,public.rj_network_people,public.rj_network_messages,public.rj_network_reads from public,anon,authenticated;
-create index on public.rj_network_people(user_id,department_id);
-create index on public.rj_network_messages(thread_id,created_at);
-create function public.rj_network_directory(d uuid,q text,local_only boolean) returns table(user_id uuid,department_id uuid,display_name text,department_name text,state text,district text,titles text) language plpgsql stable security definer set search_path='' as $$
+-- Seed retained queue history and install meter under a write lock to avoid double counting.
+lock table public.rj_push_jobs in share row exclusive mode;
+insert into public.rj_push_daily_usage(day,department_id,jobs)
+select (created_at at time zone 'UTC')::date,coalesce(department_id,'00000000-0000-0000-0000-000000000000'::uuid),count(*)
+from public.rj_push_jobs group by 1,2;
+create trigger rj_cost_push_meter after insert on public.rj_push_jobs for each row execute function public.rj_cost_push_meter();
+create function public.rj_cost_save(c numeric,f numeric,w integer,s integer) returns void language plpgsql security definer set search_path='' as $$
 begin
- if not public.rj_network_officer(d,auth.uid()) then raise exception 'Not authorized'; end if;
- return query select m.user_id,m.department_id,p.display_name,t.name,t.state,t.district_key,concat_ws(' · ',r.name,extra.names) from public.memberships m join public.departments t on t.id=m.department_id join public.profiles p on p.id=m.user_id left join public.ranks r on r.id=m.rank_id and not r.archived left join lateral (select string_agg(distinct rr.name,' · ') names from public.rj_additional_ranks x join public.ranks rr on rr.id=x.rank_id and rr.department_id=x.department_id and not rr.archived where x.department_id=m.department_id and x.user_id=m.user_id and x.rank_id is distinct from m.rank_id) extra on true where m.user_id<>auth.uid() and public.rj_network_officer(m.department_id,m.user_id) and (not coalesce(local_only,false) or m.department_id=d) and (trim(coalesce(q,''))='' or strpos(lower(concat_ws(' ',p.display_name,t.name,t.state,t.district_key,r.name,extra.names)),lower(trim(q)))>0) order by p.display_name,t.name limit 100;
+ if not public.rj_is_founder() then raise exception 'Not authorized'; end if;
+ update public.rj_cost_settings set monthly_cost=c,annual_fee=f,storage_warning_mb=w,refresh_seconds=s where id;
 end $$;
-create function public.rj_network_create(d uuid,t text,b text,people jsonb) returns uuid language plpgsql security definer set search_path='' as $$
-declare k uuid; x record; n integer;
+create function public.rj_cost_overview() returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
 begin
- if not public.rj_network_officer(d,auth.uid()) then raise exception 'Not authorized'; end if;
- if jsonb_typeof(people) is distinct from 'array' then raise exception 'Invalid recipients'; end if;
- n:=jsonb_array_length(people); if n not between 1 and 30 then raise exception 'Select 1–30 officers'; end if;
- insert into public.rj_network_threads(subject) values(trim(t)) returning id into k;
- insert into public.rj_network_people values(k,d,auth.uid());
- for x in select * from jsonb_to_recordset(people) as a(user_id uuid,department_id uuid) loop
- if x.user_id=auth.uid() or not public.rj_network_officer(x.department_id,x.user_id) then raise exception 'Recipient unavailable'; end if;
- insert into public.rj_network_people values(k,x.department_id,x.user_id);
- end loop;
- insert into public.rj_network_messages(thread_id,sender,body) values(k,auth.uid(),trim(b)); return k;
+ if not public.rj_is_founder() then raise exception 'Not authorized'; end if;
+ with files as (
+ select case when o.bucket_id in ('rj-documents','rj-minutes') then split_part(o.name,'/',1)
+ when split_part(o.name,'/',1)='qualification' then q.department_id::text
+ when split_part(o.name,'/',1)='training' then t.department_id::text end as dept,
+ case when o.metadata->>'size' ~ '^[0-9]{1,18}$' then (o.metadata->>'size')::numeric else null end as bytes
+ from storage.objects o
+ left join public.rj_qualifications q on o.bucket_id='rj-evidence' and split_part(o.name,'/',1)='qualification' and q.id::text=split_part(o.name,'/',2)
+ left join public.rj_manual_training t on o.bucket_id='rj-evidence' and split_part(o.name,'/',1)='training' and t.id::text=split_part(o.name,'/',2)
+ where o.bucket_id in ('rj-documents','rj-minutes','rj-evidence')
+ ), f as (select dept,count(*) files,coalesce(sum(bytes),0) bytes,count(*) filter(where bytes is null) unknown_sizes from files group by dept),
+ p as (select department_id,sum(jobs) jobs from public.rj_push_daily_usage where day>=date_trunc('month',now() at time zone 'UTC')::date group by department_id),
+ rows as (select d.name,d.state,d.verified and d.archived_at is null as active,
+ (select count(*) from public.memberships m where m.department_id=d.id and m.status='active') members,
+ (select count(*) from public.rj_station_displays v where v.department_id=d.id and not v.revoked) displays,
+ coalesce(f.files,0) files,coalesce(f.bytes,0) bytes,coalesce(f.unknown_sizes,0) unknown_sizes,coalesce(p.jobs,0) push_jobs
+ from public.departments d left join f on f.dept=d.id::text left join p on p.department_id=d.id)
+ select jsonb_build_object('settings',(select to_jsonb(s)-'id' from public.rj_cost_settings s where id),
+ 'departments',coalesce((select jsonb_agg(to_jsonb(r) order by r.name) from rows r),'[]'::jsonb),
+ 'storage_bytes',(select coalesce(sum(bytes),0) from files), 'storage_unknown_sizes',(select count(*) from files where bytes is null),
+ 'unallocated_bytes',(select coalesce(sum(bytes),0) from files where dept is null or not exists(select 1 from public.departments d where d.id::text=files.dept)),
+ 'push_jobs',(select coalesce(sum(jobs),0) from p),
+ 'unallocated_push_jobs',(select coalesce(sum(jobs),0) from p where not exists(select 1 from public.departments d where d.id=p.department_id)),
+ 'enabled_devices',(select count(*) from public.rj_push_devices where enabled),
+ 'pending_jobs',(select count(*) from public.rj_push_jobs where completed_at is null and expires_at>now()),
+ 'meter_start',(select min(day) from public.rj_push_daily_usage), 'as_of',now()) into result;
+ return result;
 end $$;
-create function public.rj_network_access(k uuid) returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from public.rj_network_people p where p.thread_id=k and p.user_id=auth.uid() and public.rj_network_officer(p.department_id,p.user_id)); $$;
-create function public.rj_network_reply(k uuid,b text) returns void language plpgsql security definer set search_path='' as $$ begin if not public.rj_network_access(k) then raise exception 'Conversation unavailable'; end if; insert into public.rj_network_messages(thread_id,sender,body) values(k,auth.uid(),trim(b)); end $$;
--- Inbox spans all of the caller's authorized officer affiliations.
-create function public.rj_network_inbox() returns table(thread_id uuid,subject text,participants text,last_at timestamptz,blue bigint,green bigint) language sql stable security definer set search_path='' as $$
- select t.id,t.subject,(select string_agg(p.display_name||' · '||d.name,', ' order by p.display_name) from public.rj_network_people x join public.profiles p on p.id=x.user_id join public.departments d on d.id=x.department_id where x.thread_id=t.id and x.user_id<>auth.uid()),max(m.created_at),count(*) filter(where m.sender<>auth.uid() and r.message_id is null and m.id=first_msg.id),count(*) filter(where m.sender<>auth.uid() and r.message_id is null and m.id<>first_msg.id) from public.rj_network_threads t join public.rj_network_messages m on m.thread_id=t.id cross join lateral (select a.id from public.rj_network_messages a where a.thread_id=t.id order by a.created_at,a.id limit 1) first_msg left join public.rj_network_reads r on r.message_id=m.id and r.user_id=auth.uid() where public.rj_network_access(t.id) group by t.id order by max(m.created_at) desc;
-$$;
-create function public.rj_network_history(k uuid) returns table(message_id uuid,sender uuid,display_name text,department_name text,body text,created_at timestamptz) language plpgsql stable security definer set search_path='' as $$ begin if not public.rj_network_access(k) then raise exception 'Conversation unavailable'; end if; return query select m.id,m.sender,p.display_name,d.name,m.body,m.created_at from public.rj_network_messages m join public.rj_network_people x on x.thread_id=m.thread_id and x.user_id=m.sender join public.profiles p on p.id=m.sender join public.departments d on d.id=x.department_id where m.thread_id=k order by m.created_at,m.id; end $$;
-create function public.rj_network_read(k uuid,ids uuid[]) returns void language plpgsql security definer set search_path='' as $$ begin if not public.rj_network_access(k) then raise exception 'Conversation unavailable'; end if; insert into public.rj_network_reads select m.id,auth.uid() from public.rj_network_messages m where m.thread_id=k and m.id=any(ids) and m.sender<>auth.uid() on conflict do nothing; end $$;
-revoke all on function public.rj_network_officer(uuid,uuid),public.rj_network_access(uuid),public.rj_network_directory(uuid,text,boolean),public.rj_network_create(uuid,text,text,jsonb),public.rj_network_reply(uuid,text),public.rj_network_inbox(),public.rj_network_history(uuid),public.rj_network_read(uuid,uuid[]) from public,anon,authenticated;
-grant execute on function public.rj_network_directory(uuid,text,boolean),public.rj_network_create(uuid,text,text,jsonb),public.rj_network_reply(uuid,text),public.rj_network_inbox(),public.rj_network_history(uuid),public.rj_network_read(uuid,uuid[]) to authenticated;
+revoke all on function public.rj_cost_push_meter(),public.rj_cost_save(numeric,numeric,integer,integer),public.rj_cost_overview() from public,anon,authenticated;
+grant execute on function public.rj_cost_save(numeric,numeric,integer,integer),public.rj_cost_overview() to authenticated;
 commit;

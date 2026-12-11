@@ -1,2 +1,2 @@
-ReadyJake Beta I RC4.2 — Disclosure menu refresh
-Based on RC4.1. Replace index.html and app.js only. If RC4.1 SQL was not installed, install that migration first to enable Usage & Operating Costs. No new SQL. Leave service worker, push-config.js and Cloudflare configuration unchanged. Native details/summary behavior retained. Visual testing on target devices remains outstanding.
+ReadyJake Beta I RC4.3 — Document and report libraries
+Replace index.html and app.js only. No new SQL (RC4.1 migration remains required) or Cloudflare changes. Preserve sw.js and push-config.js. Browse and upload are separate; private signed view links expire after 60 seconds. Minutes deletion remains unavailable under existing storage policy. Live mobile viewing, downloading and upload tests are required.

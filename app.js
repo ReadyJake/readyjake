@@ -983,12 +983,22 @@ async function rjIncidentView(d,c,card,render){
  card.querySelector('.incident-view')?.remove();const host=el('section','',card);host.className='incident-view';el('h3','Incident record',host);el('p',c.incident_number+' · '+c.kind,host);el('p','Run: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),host);el('p',new Date(c.started_at).toLocaleString()+(c.ended_at?' – '+new Date(c.ended_at).toLocaleString():''),host);
  const [versions,rows,roster]=await Promise.all([query(db.rpc('rj_incident_narrative_list',{c:c.id})),query(db.from('rj_call_attendance').select('*').eq('call_id',c.id)),query(db.rpc('rj_call_roster',{d}))]);if(current!==d||!host.isConnected)return;
  el('h3','Verified responders',host);for(const r of rows)el('p',(r.identity_at_record||roster.find(x=>x.user_id===r.user_id)?.display_name||'Former member')+' · '+r.assignment+' · '+(r.minutes??'Unknown')+' min',host);if(!rows.length)el('p','No verified responders yet.',host);
- button('View original dispatch report',host,()=>rjOpenIncidentWindow('Dispatch report',d,c,h=>dispatchDetails(d,c,h,render)));if(!c.cancelled)button('Manage / approve attendance',host,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));
+ if(!c.cancelled)button('Manage / approve attendance',host,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));
  el('h3','On-scene report',host);el('p','Record arrival conditions, actions taken, disposition and officer notes. Do not include patient identifiers or medical details.',host);
  if(versions.length){el('p',versions[0].author+' · '+new Date(versions[0].created_at).toLocaleString(),host);const pre=el('pre',versions[0].narrative,host);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere'}else el('p','No department narrative yet.',host);
  el('h3','Law enforcement',host);rjLawEnforcementView(host,versions[0]);
  if(!c.cancelled)button('Edit incident / on-scene report',host,()=>rjOpenIncidentWindow('Edit incident',d,c,h=>callForm(d,c,h)));
  if(versions.length>1){const history=el('details','',host);el('summary','Previous narrative revisions',history);for(const v of versions.slice(1)){el('p',v.author+' · '+new Date(v.created_at).toLocaleString(),history);const pre=el('pre',v.narrative,history);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';rjLawEnforcementView(history,v)}}
+ // RC4.7.6: display the stored dispatch log inline, independently of the department report.
+ const log=el('section','',host);log.className='rj-inline-dispatch-log';el('h3','Dispatch log',log);const state=el('p','Loading dispatch log…',log);state.setAttribute('role','status');
+ try{
+  const report=await query(db.rpc('rj_dispatch_details',{c:c.id}));
+  if(current!==d||!log.isConnected)return;
+  if(!report){state.textContent='No dispatch report linked to this incident.';return;}
+  state.remove();el('p',report.incident_number+(report.agency?' · '+report.agency:''),log);
+  const pre=el('pre',report.narrative||'No dispatch log text recorded.',log);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';
+  button('Review dispatch personnel matches',log,()=>rjOpenIncidentWindow('Dispatch report',d,c,h=>dispatchDetails(d,c,h,render)));
+ }catch(e){if(current===d&&log.isConnected)state.textContent='Unable to load dispatch log: '+(e.message||String(e));}
 }
 function rjLawEnforcementView(host,v){for(const [label,key] of [['Agency','law_enforcement_agency'],['Officer','law_enforcement_officer'],['Incident number','law_enforcement_incident_number']])el('p',label+': '+(v?.[key]||'Not recorded'),host);}
 

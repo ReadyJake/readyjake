@@ -1,0 +1,2 @@
+RC4.7.7 — EMS visual accents
+Replace index.html and app.js only. No SQL migration. EMS incident cards and dialogs, including live editor classification, use blue accents. Combined Fire + EMS uses red and blue borders. EMS inventory section, individual assets, stock and electronics cards and editors use blue accents based on existing classification. No records or permissions changed.

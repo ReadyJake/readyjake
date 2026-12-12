@@ -1,2 +1,6 @@
-ReadyJake Beta I RC4.6.6
-Compact barcode and attendance QR camera previews, responsive dialog sizing. Decoder and full-resolution capture unchanged. Replace index.html and app.js. No SQL if RC4.6.4 migration installed. Physical iPhone/iPad layout and scanning remain untested.
+ReadyJake Beta I RC4.6.7 — Section navigation
+Base: RC4.6.6. Replace index.html and app.js at the existing app asset location. Preserve config.js, push-config.js, service worker, icons and all other live assets. No new SQL migration; prior migrations must already be installed.
+
+New responsive menus (2 columns phone, 3 tablet, 4 wide desktop): Department Admin, My ReadyJake, Member profile, Equipment inventory, Maintenance, Training records, Founder dashboard, Meeting/work attendance, Emergency call attendance, Apparatus, Administrative reports. Sections open individually where multiple groups are available. Existing calendar, message center, personnel search, document library, treasurer and electronics category controls are unchanged. Onboarding shortcuts remain visible; existing approval counts are reflected in applicable section buttons. Native permissions, data queries, forms and handlers remain unchanged. Print report includes all report tables.
+
+Verification: JavaScript syntax checked; isolated Chromium test of navigation against the actual HTML shell with synthetic content checked admin menu, station jump, approval badge, input preservation, inventory rerender, profile setup jump. Not tested with live Supabase, physical iPhone, camera, or production deployment. Test all changed pages and existing record workflows before broad rollout. Rollback: restore RC4.6.6 index.html and app.js.

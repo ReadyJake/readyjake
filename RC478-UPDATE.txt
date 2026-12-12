@@ -1,0 +1,2 @@
+RC4.7.8 — mixed-release recovery
+Deploy index.html and app.js together in the existing web root. No SQL update. Keep config.js, push-config.js, sw.js, manifest and icons unchanged. The HTML release marker must match the JS guard. The script URL is versioned. If an old page loads with new JS, the app stops before initializing and offers a cache-busting reload. This does not guarantee bypass of a stale service worker or Cloudflare cache. If still stale, purge cached HTML and JS at the hosting layer and verify the live HTML version. No database or work-order logic changes.

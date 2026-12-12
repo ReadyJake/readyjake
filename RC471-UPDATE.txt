@@ -1,0 +1,6 @@
+RC4.7.1 incremental update over RC4.7.0.
+1. Back up Supabase. Run ReadyJake-RC471.sql only, after RC468, RC469 and RC470 are installed.
+2. Replace index.html and app.js in existing web deployment. Keep current config, assets, dispatch-parser.mjs and listener. Do not upload SQL or secrets to public web root.
+3. Confirm RC4.7.1 appears. Test View, Edit, narrative editing, attendance (including self-approval), QR show/push/close, dispatch report, cancellation and empty duplicate deletion using test records. Existing incident records are not changed by migration.
+Delete duplicate is department-admin-only, audited, and refuses records with attendance, submissions, narrative or linked dispatch report. Reconcile duplicates containing evidence separately. Other FK constraints may block deletion safely. Manual entry checks same incident number in the department; it is not a concurrency-safe database uniqueness guarantee. Existing dispatch import dedupe remains unchanged.
+The release separates incident workspaces into dialogs and surfaces errors locally; JS syntax checked, no live Supabase or iPhone browser test performed. No new apparatus fields. Rollback by restoring RC470 app files; the added RPC can remain or be revoked.

@@ -1,0 +1,2 @@
+RC4.8.1 — certification submission feedback
+Replace index.html and app.js together. No schema changes. Validation now appears beside the submit control; server errors include the message and code; button is disabled during submission and after a successful RPC to avoid double taps; refresh errors are distinguished from submission errors. Existing review permissions and RPC are unchanged. Actual database failure, if any, cannot be determined without the live error. Run the optional diagnostic SQL in Supabase SQL Editor if needed; it is read-only and returns no member records.

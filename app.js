@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '481'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '482'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake loaded mismatched application files. Reload the current release. If this continues, verify the deployed index.html and app.js are from the same package.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';

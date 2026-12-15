@@ -1,2 +1,1 @@
-READYJAKE RC4.9.6 — Compact station QR cards
-Replace index.html. app.js, About page and other assets unchanged from RC495. Retain existing configuration and deployment files. No new SQL required. QR display uses 120–140px images with responsive multi-column cards and wraps additional cards onto new rows. Original QR generation resolution and attendance logic unchanged. Live scan and display testing pending.
+RC497: Replace index.html and app.js together. Adds department-scoped membership radio lookup and unmatched P-series diagnostics. Existing database permissions unchanged. No SQL required for this patch. Live database verification pending.

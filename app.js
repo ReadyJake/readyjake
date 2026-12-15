@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '495'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '497'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake loaded mismatched application files. Reload the current release. If this continues, verify the deployed index.html and app.js are from the same package.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
@@ -1025,8 +1025,20 @@ function rjRadioMatches(narrative, roster){
 }
 async function dispatchDetails(d,c,card,render){
  card.querySelector('.dispatch-details')?.remove();const host=el('section','',card);host.className='dispatch-details';const report=await query(db.rpc('rj_dispatch_details',{c:c.id}));if(current!==d||!host.isConnected)return;if(!report){el('p','No dispatch report linked.',host);return}el('h3','Dispatch narrative',host);el('p',report.incident_number,host);const pre=el('pre',report.narrative,host);pre.style.whiteSpace='pre-wrap';el('h3','Possible personnel matches',host);el('p','Radio-ID matches are evidence for review, not proof of arrival. Confirm assignment and duration before recording. Use Manage attendance for other responders.',host);const candidates=[...(report.candidates||[])];let rosterUnavailable=false;
- try{const roster=await query(db.rpc('rj_personnel_roster',{d}));if(current!==d||!host.isConnected)return;for(const match of rjRadioMatches(report.narrative,roster)){const existing=candidates.find(r=>r.user_id&&r.user_id===match.user_id||String(r.name||'').trim().toLowerCase()===match.name.trim().toLowerCase()&&String(r.radio_id||'').replace(/[\s-]+/g,'').toUpperCase()===String(match.radio_id).replace(/[\s-]+/g,'').toUpperCase());if(!existing)candidates.push(match);else existing.evidence=[...new Set([String(existing.evidence||''),...match.evidence.split('\n')].filter(Boolean))].join('\n');}}catch(e){rosterUnavailable=true;}
- if(current!==d||!host.isConnected)return;for(const r of candidates){el('strong',r.name+' · '+r.radio_id,host);const evidence=el('pre',r.evidence,host);evidence.style.whiteSpace='pre-wrap';}if(!candidates.length)el('p',rosterUnavailable?'No server matches; supplemental roster matching unavailable. Verify radio assignments manually.':'No matching personnel radio IDs. Verify the member’s assigned radio ID in the department roster.',host);else if(rosterUnavailable)el('p','Supplemental roster matching unavailable; showing server matches only.',host);if(!c.cancelled)button('Review / record attendance',host,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));button('Close dispatch report',host,()=>rjCloseIncidentWindow());
+ const sources=await Promise.allSettled([query(db.rpc('rj_personnel_roster',{d})),query(db.from('memberships').select('user_id,status,radio_id,profiles(display_name)').eq('department_id',d).eq('status','active'))]);
+ if(current!==d||!host.isConnected)return;
+ const rosterMap=new Map();
+ for(const source of sources){if(source.status!=='fulfilled'||!Array.isArray(source.value))continue;for(const r of source.value){if(!r.user_id)continue;const old=rosterMap.get(r.user_id)||{};rosterMap.set(r.user_id,{...old,...r,status:r.status||old.status,radio_id:r.radio_id||old.radio_id,display_name:r.display_name||r.profiles?.display_name||old.display_name||'Member'});}}
+ const roster=[...rosterMap.values()];rosterUnavailable=sources.every(x=>x.status==='rejected');
+ for(const match of rjRadioMatches(report.narrative,roster)){const existing=candidates.find(r=>r.user_id&&r.user_id===match.user_id);if(!existing)candidates.push(match);else existing.evidence=[...new Set([String(existing.evidence||''),...match.evidence.split('\n')].filter(Boolean))].join('\n');}
+ for(const r of candidates){el('strong',r.name+' · '+r.radio_id,host);const evidence=el('pre',r.evidence,host);evidence.style.whiteSpace='pre-wrap';}
+ const detected=[...new Set(Array.from(String(report.narrative||'').matchAll(/(?:^|[^A-Z0-9])(P[ \t-]*[0-9]+)(?![A-Z0-9])/gi),m=>m[1].toUpperCase().replace(/[ \t-]+/g,'')))];
+ const matched=new Set(candidates.map(r=>String(r.radio_id||'').toUpperCase().replace(/[\s-]+/g,'')));
+ const unmatched=detected.filter(x=>!matched.has(x));
+ if(!candidates.length)el('p','No matching personnel radio IDs.',host);
+ if(unmatched.length)el('p','Detected but unmatched personnel identifiers: '+unmatched.join(', ')+'. Verify their department roster assignments.',host);
+ el('small','Radio lookup: '+roster.filter(r=>r.status==='active'&&r.radio_id).length+' active members with assigned radio IDs. '+(sources[1].status==='fulfilled'?'Membership lookup available.':'Membership lookup unavailable (permissions or database error).')+(sources[0].status==='rejected'?' Personnel roster lookup unavailable.':''),host);
+ if(!c.cancelled)button('Review / record attendance',host,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));button('Close dispatch report',host,()=>rjCloseIncidentWindow());
 }
 
 async function rjIncidentView(d,c,card,render){

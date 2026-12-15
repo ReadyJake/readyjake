@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '482'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '483'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake loaded mismatched application files. Reload the current release. If this continues, verify the deployed index.html and app.js are from the same package.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
@@ -528,7 +528,7 @@ async function loadCalls(reportYear){
  const filter=el('select','',el('label','Call classification',root));for(const [v,t] of [['all','All calls'],['fire','Fire (including combined)'],['ems','EMS (including combined)'],['both','Fire + EMS only'],['unclassified','Unclassified']]){const o=el('option',t,filter);o.value=v;}
  const status=el('p','Loading incidents…',root);status.setAttribute('role','status');
  const out=el('div','',root);out.dataset.rjStart='View incidents';
- if(manage){button('Import dispatch PDFs / backload',root,()=>dispatchImportForm(d,root,refresh));button('Add incident',root,()=>rjOpenIncidentWindow('Add incident',d,null,h=>callForm(d,null,h)));button('Clear station displays',root,async()=>{await query(db.rpc('rj_station_publish',{d,c:null}));notice('Station displays cleared')});}
+ if(manage){button('Response analytics / spreadsheet',root,()=>rjResponseAnalytics(d,root,Number(year.value)));button('Import dispatch PDFs / backload',root,()=>dispatchImportForm(d,root,refresh));button('Add incident',root,()=>rjOpenIncidentWindow('Add incident',d,null,h=>callForm(d,null,h)));button('Clear station displays',root,async()=>{await query(db.rpc('rj_station_publish',{d,c:null}));notice('Station displays cleared')});}
  async function render(){
   const y=Number(year.value);if(!Number.isInteger(y)||y<1900||y>2200)throw Error('Invalid year');
   const start=new Date(y,0,1).toISOString(),end=new Date(y+1,0,1).toISOString();
@@ -1075,4 +1075,36 @@ async function rjListenerPanel(parent){
  const panel=el('details','',parent);el('summary','Email listener status',panel);const body=el('div','',panel);
  async function refreshStatus(){body.replaceChildren();try{const rows=await query(db.rpc('rj_listener_overview'));if(!rows.length)el('p','No listener heartbeat received yet.',body);for(const r of rows){const age=Date.now()-Date.parse(r.checked_at);el('strong',r.department+' · '+(age<180000?'Recent heartbeat':'Stale heartbeat'),body);el('p','Last check: '+new Date(r.checked_at).toLocaleString()+' · imports '+r.imported+' · duplicates '+r.duplicates+' · errors '+r.errors+' · QR failures '+r.qr_errors,body);}}catch(e){el('p','Listener status unavailable. Verify RC482 SQL is installed.',body);}}
  button('Refresh listener status',panel,refreshStatus);await refreshStatus();
+}
+
+// Gary: officer-only response analytics and CSV export.
+async function rjResponseAnalytics(d,root,y){
+ root.querySelector('.rj-response-analytics')?.remove();
+ const host=el('section','',root);host.className='rj-response-analytics';
+ el('h3','Response analytics — '+y,host);
+ el('p','Times are based on recorded dispatch events or officer corrections. Blank means unknown, never zero. Joint calls have separate service rows; attendance counts are incident-wide.',host);
+ const rows=await query(db.rpc('rj_response_report',{d,y}));
+ if(current!==d||!host.isConnected)return;
+ const groups=new Map();for(const r of rows){if(!groups.has(r.call_id))groups.set(r.call_id,[]);groups.get(r.call_id).push(r)}
+ const calls=[...groups.values()];const active=calls.filter(g=>!g[0].cancelled);
+ const noResponse=active.filter(g=>g.every(r=>r.response_status==='no_response'||r.response_status==='cancelled')&&g.some(r=>r.response_status==='no_response'));
+ el('p',`${calls.length} unique incidents · ${noResponse.length} confirmed no-response incidents · ${active.filter(g=>g.some(r=>r.response_status==='undetermined')).length} with undetermined service status · ${calls.length-active.length} administratively cancelled`,host);
+ el('p','No-response incidents with verified station/standby personnel: '+noResponse.filter(g=>g[0].station_members>0).length,host);
+ const select=maintenanceSelect(host,'Service filter',[['all','All services'],['fire','Fire'],['ems','EMS'],['unknown','Unclassified']],'all');
+ const state=maintenanceSelect(host,'Response status',[['all','All statuses'],['no_response','No response'],['responded','Responded'],['cancelled','Cancelled'],['undetermined','Undetermined']],'all');
+ const summary=el('p','',host);const body=el('div','',host);
+ const diff=(a,b)=>a&&b&&Date.parse(b)>=Date.parse(a)?(Date.parse(b)-Date.parse(a))/60000:null;
+ const minutes=r=>[diff(r.dispatched_at,r.signon_at),diff(r.dispatched_at,r.apparatus_at),diff(r.apparatus_at,r.scene_at),diff(r.signon_at,r.scene_at),diff(r.dispatched_at,r.scene_at),diff(r.scene_at,r.clear_at),diff(r.dispatched_at,r.clear_at),diff(r.dispatched_at,r.available_at)];
+ const visible=()=>rows.filter(r=>(select.value==='all'||(r.service||'unknown')===select.value)&&(state.value==='all'||(r.cancelled?'cancelled':r.response_status)===state.value));
+ const fmt=v=>v==null?'Unknown':Number(v.toFixed(2))+' min';
+ function redraw(){body.replaceChildren();const data=visible();const valid=data.filter(r=>!r.cancelled&&r.response_status==='responded').map(r=>minutes(r)[4]).filter(v=>v!==null).sort((a,b)=>a-b);const avg=valid.length?valid.reduce((a,b)=>a+b,0)/valid.length:null;const mid=valid.length?(valid[Math.floor((valid.length-1)/2)]+valid[Math.floor(valid.length/2)])/2:null;summary.textContent=`${data.length} service rows · ${data.filter(r=>!r.cancelled&&r.response_status==='no_response').length} confirmed no-response service rows · dispatch-to-scene average ${fmt(avg)}, median ${fmt(mid)}, P90 ${fmt(valid.length?valid[Math.ceil(valid.length*.9)-1]:null)} (n=${valid.length})`;
+ for(const r of data){const card=el('section','',body);el('strong',r.incident_number+' · '+(r.service||'Unclassified')+' · '+(r.cancelled?'cancelled':r.response_status.replaceAll('_',' ')),card);const m=minutes(r);el('p','Sign-on '+fmt(m[0])+' · Apparatus '+fmt(m[1])+' · Arrival '+fmt(m[4])+' · On scene '+fmt(m[5])+' · Clear '+fmt(m[6])+' · Available '+fmt(m[7]),card);el('p',`Verified scene: ${r.scene_members} · station/standby: ${r.station_members} · source: ${r.source||'not recorded'}`,card);button('Correct response metrics',card,()=>rjResponseCorrection(d,r,host,()=>rjResponseAnalytics(d,root,y)));}}
+ select.onchange=redraw;state.onchange=redraw;
+ const headers=['Incident','Type','Service','Response status','Dispatch (UTC)','First sign-on (UTC)','First apparatus responding (UTC)','First on scene (UTC)','Last clear scene (UTC)','Available (UTC)','Dispatch to sign-on min','Dispatch to apparatus min','Apparatus to scene min','Sign-on to scene min (not necessarily travel)','Dispatch to scene min','On-scene min','Dispatch to clear min','Dispatch to available min','Verified scene personnel (incident-wide)','Verified station/standby (incident-wide)','Source'];
+ function exportCSV(){const escape=v=>{let x=String(v??'');if(/^[\s]*[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"'};const data=visible().map(r=>[r.incident_number,r.kind,r.service,r.cancelled?'cancelled':r.response_status,r.dispatched_at,r.signon_at,r.apparatus_at,r.scene_at,r.clear_at,r.available_at,...minutes(r),r.scene_members,r.station_members,r.source]);const csv=[headers,...data].map(r=>r.map(escape).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));const a=el('a','',host);a.href=url;a.download='ReadyJake-response-'+y+'.csv';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
+ button('Export filtered CSV (Excel compatible)',host,exportCSV);button('Close analytics',host,()=>host.remove());redraw();rjRevealSection(host);
+}
+function rjResponseCorrection(d,r,host,refresh){
+ host.querySelector('.rj-response-correction')?.remove();const f=el('section','',host);f.className='rj-response-correction';host.prepend(f);el('h3','Correct '+r.incident_number,f);el('p','Enter ISO timestamps with explicit UTC offset (e.g. 2026-12-14T10:00:00-05:00). Leave unknown times blank. Do not guess.',f);
+ const svc=maintenanceSelect(f,'Service',[['fire','Fire'],['ems','EMS']],r.service||'fire');const st=maintenanceSelect(f,'Response status',[['undetermined','Undetermined'],['responded','Responded'],['no_response','No response'],['cancelled','Cancelled']],r.response_status);const fields={};for(const [key,label] of [['dispatched_at','Dispatch'],['signon_at','First sign-on'],['apparatus_at','First apparatus responding'],['scene_at','First on scene'],['clear_at','Last clear scene'],['available_at','Available']])fields[key]=personnelField(f,label,r[key]||(key==='dispatched_at'?r.started_at:''));const reason=personnelField(f,'Correction reason (required)','');button('Save verified correction',f,async()=>{if(current!==d)throw Error('Department changed');const p={response_status:st.value,reason:reason.value.trim()};for(const [k,v] of Object.entries(fields)){const x=v.value.trim();if(x&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(x)||!Number.isFinite(Date.parse(x))))throw Error('Use ISO timestamp with offset');p[k]=x?new Date(x).toISOString():null;}if(!p.dispatched_at||!p.reason)throw Error('Dispatch and reason required');await query(db.rpc('rj_response_edit',{c:r.call_id,svc:svc.value,p}));await refresh();notice('Response metrics saved');});button('Cancel',f,()=>f.remove());
 }

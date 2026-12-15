@@ -1,1 +1,6 @@
-RC497: Replace index.html and app.js together. Adds department-scoped membership radio lookup and unmatched P-series diagnostics. Existing database permissions unchanged. No SQL required for this patch. Live database verification pending.
+ReadyJake Beta I RC498 — Burn permits and automatic pending radio attendance
+1. Back up Supabase. Run RC498.sql in SQL Editor. Verify success before deploying.
+2. Replace index.html and app.js together. Other assets unchanged. Keep existing config, worker and parser files.
+3. Open incidents as an authorized attendance officer. Recent incidents (last 7 days, up to 30) sync automatically; opening attendance or dispatch report syncs older incidents. P14 station staging should become a pending Station entry, not a verified entry. No inferred duration. Existing attendance/submissions are preserved.
+4. Burn Permits tile is under Calendar & attendance. Officers with event permissions can add/update; active department members can view. Inclusive dates show on all covered days, including cross-month ranges. Revoked and closed permits stay in registry but not active calendar.
+Limitations: no server-side import trigger is included; sync starts when an officer opens the incident list/report/attendance. The live SQL schema and RPCs were not accessible for execution testing. If SQL fails, do not deploy until error is resolved. RC498 does not issue legal permits or replace official burn authorization.

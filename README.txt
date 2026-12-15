@@ -1,3 +1,6 @@
+RC484 — Gary visual analytics dashboard
+Deploy index.html and app.js together. No new SQL; retain installed RC483 and restricted listener authorization. Existing CSV and officer correction tools preserved. Dashboard uses filtered actual report data; joint calls deduplicated for incident counts and attendance. Service counts can overlap. Local chart time zone Eastern. No-response counts exclude undetermined events. Native XLSX and automatic Apps Script importer remain pending.
+
 READYJAKE RC4.8.3 — GARY / response analytics pilot
 
 INSTALL: Back up database and existing public site. Run only ReadyJake-RC483.sql after the listener authorization SQL already installed in the live project. Then deploy index.html and app.js together; retain existing site assets, config, logo, manifest and dispatch-parser.mjs. Keep SQL and private listener files outside public site. Do not rerun RC482 SQL: it would replace the restricted listener authorization. Existing Google Apps Script and saved password remain unchanged. No new hosting needed for this phase.

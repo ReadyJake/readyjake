@@ -1,0 +1,1 @@
+RC509 — Correct mixed-release guard in RC508. Deploy index.html and app.js together in one commit, preserving config.js, push-config.js, manifest and existing service worker. No new SQL. Background-only blink unchanged. Reload after deployment. Live testing required. Earlier README installation instructions are superseded.

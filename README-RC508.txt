@@ -1,0 +1,1 @@
+RC508 — Station background-only blink. Requires existing RC505 SQL; no new SQL. Replace index.html and hard refresh. Only the background pseudo-element alternates dark/bright once per second; text and border remain fixed. Reduced motion uses static bright backgrounds. Phone dashboard unchanged. Live display testing required.

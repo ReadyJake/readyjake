@@ -1,0 +1,2 @@
+RC500 — Field Operations
+Dashboard-only update from RC499. Replace index.html and app.js together; retain other deployed files and configuration. No new SQL. Existing RC498/RC499 SQL is included for reference, not to rerun. Field Operations contains Burn Permits and View incidents & attendance (when calls module enabled). Calendar QR scanner, permit calendar integration, incident analytics and existing authorization remain unchanged. RC499 clinical prototype remains fictional-data-only; do not enable for actual patient records. See README-RC499.txt.

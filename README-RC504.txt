@@ -1,0 +1,1 @@
+RC504 — Compact dashboard layout fix. Upload index.html, app.js and about.html. No SQL required for this layout fix. Category menu spans full width, inactive groups are hidden, automatic attendance reminder remains outside submenus. Existing permissions and verification logic unchanged. Retain existing config and service worker. Refresh installed app.

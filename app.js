@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '520a'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '521'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 520a. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 521. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.0a · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.1 · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -198,6 +198,98 @@ async function rj519PNG(file){
   throw Error('The image could not be resized. Choose a simpler logo.');
  }finally{URL.revokeObjectURL(url);}
 }
+// RC521: exports are generated only from founder-independent department-admin RPCs.
+// CSV data is deliberately spreadsheet-safe, not a raw database restore format.
+function rj521Cell(value){
+ if(value===null||value===undefined)return '""';
+ let s=String(value);
+ if(typeof value==='string'&&(/^[\s\uFEFF]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s)))s="'"+s;
+ return '"'+s.replace(/"/g,'""')+'"';
+}
+function rj521CSV(data){
+ const cols=data.columns;
+ if(!Array.isArray(cols)||!cols.length||cols.some(c=>typeof c!=='string'||!/^[a-z][a-z0-9_]*$/.test(c))||!Array.isArray(data.rows)||data.rows.length!==data.count||data.rows.length>5000)throw Error('Invalid or incomplete export response.');
+ return '\uFEFF'+cols.map(rj521Cell).join(',')+'\r\n'+data.rows.map(r=>cols.map(c=>rj521Cell(r[c])).join(',')).join('\r\n')+(data.rows.length?'\r\n':'');
+}
+// ZIP32, STORE (uncompressed), UTF-8 file names, CRC-32; no CDN/library dependency.
+function rj521ZIP(files){
+ const enc=new TextEncoder(),local=[],central=[];let offset=0,centralSize=0;
+ const table=new Uint32Array(256);
+ for(let n=0;n<256;n++){let c=n;for(let j=0;j<8;j++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;table[n]=c>>>0;}
+ const crc=bytes=>{let c=0xffffffff;for(const b of bytes)c=table[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;};
+ const create=n=>{const a=new Uint8Array(n),v=new DataView(a.buffer);return {a,w:(i,x)=>v.setUint16(i,x,true),d:(i,x)=>v.setUint32(i,x,true)}};
+ if(files.length>65535)throw Error('Too many packet files.');
+ for(const f of files){
+  const name=enc.encode(f.name),bytes=enc.encode(f.text);
+  if(!/^[A-Za-z0-9_.-]+$/.test(f.name)||offset+bytes.length>25000000)throw Error('Export packet too large. Choose a shorter date range or individual CSV files.');
+  const sum=crc(bytes),a=create(30+name.length),b=create(46+name.length);
+  a.d(0,0x04034b50);a.w(4,20);a.w(6,0x800);a.w(8,0);a.w(12,33);a.d(14,sum);a.d(18,bytes.length);a.d(22,bytes.length);a.w(26,name.length);a.a.set(name,30);
+  b.d(0,0x02014b50);b.w(4,20);b.w(6,20);b.w(8,0x800);b.w(10,0);b.w(14,33);b.d(16,sum);b.d(20,bytes.length);b.d(24,bytes.length);b.w(28,name.length);b.d(42,offset);b.a.set(name,46);
+  local.push(a.a,bytes);central.push(b.a);offset+=a.a.length+bytes.length;centralSize+=b.a.length;
+ }
+ const end=create(22);end.d(0,0x06054b50);end.w(8,files.length);end.w(10,files.length);end.d(12,centralSize);end.d(16,offset);
+ return new Blob([...local,...central,end.a],{type:'application/zip'});
+}
+async function rj521Open(d){
+ if(current!==d||!rj518IsAdmin(d)||rj520Leaving)return;
+ if($('rj521Dialog'))return;
+ const uid=user.id,dept=depts.find(x=>x.id===d),dlg=document.createElement('dialog');dlg.id='rj521Dialog';document.body.append(dlg);
+ const urls=new Set();let closed=false,busy=false;
+ const valid=()=>!closed&&!rj520Leaving&&dlg.open&&current===d&&user?.id===uid&&rj518IsAdmin(d);
+ const clearLinks=()=>{for(const url of urls)URL.revokeObjectURL(url);urls.clear();};
+ const close=()=>{if(closed)return;closed=true;clearLinks();window.removeEventListener('pagehide',close);if(dlg.open)dlg.close();dlg.remove();};
+ dlg.addEventListener('cancel',e=>{e.preventDefault();close();});dlg.addEventListener('close',close);window.addEventListener('pagehide',close,{once:true});
+ el('h2','Department data exports',dlg);el('p',dept?.name||'Active department',dlg);
+ el('p','Download spreadsheet-ready CSV files or a combined ZIP for your department records. Store downloads securely. These are record exports—not a complete database backup or restore package.',dlg);
+ const body=el('div','',dlg),status=el('p','Checking available exports…',dlg);status.setAttribute('role','status');
+ button('Close exports',dlg,close);dlg.showModal();
+ let catalog;
+ try{catalog=await query(db.rpc('rj521_catalog',{d}));}catch(e){status.textContent='Exports unavailable: '+e.message;return;}
+ if(!valid())return;
+ if(!Array.isArray(catalog)||!catalog.length){status.textContent='No exports available.';return;}
+ const today=new Date().toISOString().slice(0,10);
+ const range=el('div','',body);range.className='rj521-range';
+ const from=personnelField(range,'History from (UTC)',today.slice(0,4)+'-01-01','date'),through=personnelField(range,'Through (UTC)',today,'date');from.max=today;through.max=today;from.min=through.min='1900-01-01';
+ el('p','Date range applies to attendance, incident, training and maintenance history. Rosters, qualifications and inventory are current snapshots with historical membership/status where recorded.',body).className='muted';
+ const chooser=el('select','',el('label','Record type',body));
+ for(const x of catalog)el('option',x.title,chooser).value=x.key;
+ const actions=el('div','',body);actions.className='rj518-actions';
+ const result=el('div','',body);result.className='rj521-result';
+ const scope='Excludes patient-care records, clinical information, credential numbers, supporting documents, messages, contact information, unrestricted notes, and records administered by other departments. Review labels and titles for sensitive information before sharing.';
+ el('p',scope,body).className='muted';
+ const slug=String(dept?.code||dept?.name||'department').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)||'department';
+ const output=(blob,name,summary)=>{
+  if(!valid())return;clearLinks();result.replaceChildren();const url=URL.createObjectURL(blob);urls.add(url);const a=el('a','Download '+name,result);a.href=url;a.download=name;a.className='rj521-download';el('p',summary,result);status.textContent='Export ready. Tap the download link above.';
+ };
+ async function generate(all){
+  if(!valid()||busy)return;
+  const a=from.value,b=through.value,selection=all?catalog:catalog.filter(x=>x.key===chooser.value);
+  if(!selection.length)return;
+  if(selection.some(x=>x.dated)&&(!a||!b||a>b||b>today||a<'1900-01-01')){status.textContent='Select a valid history date range.';return;}
+  if(!confirm(all?'Create a private export packet for '+(dept?.name||'this department')+'?':'Export '+selection[0].title+'?'))return;
+  busy=true;csvButton.disabled=zipButton.disabled=true;clearLinks();result.replaceChildren();
+  const files=[],manifest={department:dept?.name||'Department',department_id:d,created_at:new Date().toISOString(),timezone:'UTC',from:a,through:b,scope,notes:'Independent dataset snapshots; not a transactional database backup or restoration format. Historical training includes manual records and verified department-hosted training for department members. Spreadsheet formula-like text is escaped.',datasets:[]};
+  let bytes=0;
+  try{
+   for(const item of selection){
+    if(!valid())return;
+    status.textContent='Preparing '+item.title+' ('+(files.length+1)+' of '+selection.length+')…';
+    const data=await query(db.rpc('rj521_export',{d,k:item.key,a:item.dated?a:null,b:item.dated?b:null}));
+    if(!valid())return;if(data.dataset!==item.key)throw Error('Export response mismatch.');
+    const csv=rj521CSV(data),size=new TextEncoder().encode(csv).length;bytes+=size;
+    if(bytes>24000000)throw Error('Export packet too large. Choose a shorter date range or individual CSV files.');
+    files.push({name:item.key+'.csv',text:csv});
+    manifest.datasets.push({file:item.key+'.csv',rows:data.count,from:data.from,through:data.through,as_of:data.as_of});
+   }
+   if(all){files.push({name:'manifest.json',text:JSON.stringify(manifest,null,2)});output(rj521ZIP(files),slug+'-records-'+today+'.zip',manifest.datasets.length+' CSV files · '+manifest.datasets.reduce((n,x)=>n+x.rows,0)+' rows. Manifest explains scope and dates.');}
+   else output(new Blob([files[0].text],{type:'text/csv;charset=utf-8'}),slug+'-'+files[0].name.replace('.csv','-'+today+'.csv'),manifest.datasets[0].rows+' records · '+(selection[0].dated?a+' through '+b:'Snapshot')+'.');
+  }catch(e){if(valid())status.textContent='Export not completed: '+(e.message||e)+'. No partial packet was made available.';}
+  finally{busy=false;csvButton.disabled=zipButton.disabled=false;}
+ }
+ const csvButton=button('Prepare CSV',actions,()=>generate(false)),zipButton=button('Prepare export ZIP',actions,()=>generate(true));
+ status.textContent='Choose a record type or prepare all enabled exports.';
+}
+
 function rj519AdminPanel(parent,id){
  const panel=el('details','',parent);el('summary','Department branding',panel);
  const body=el('div','',panel);let generation=0;
@@ -741,6 +833,7 @@ async function loadOfficeModule(key, archivedView=false){
 
  }else{
   if(!admin){el('p','Reports are available to department administrators.',host);return;}
+  button('Department data exports ›',host,()=>rj521Open(d));
   await rj515Reports(d,host,async(host)=>{
   const yr=personnelField(host,'Reporting year',String(new Date().getFullYear()),'number'),out=el('div','',host);out.id='reportsOutput';rjAttachSectionRoot(out,'Administrative reports');
   const run=async()=>{const y=Number(yr.value);if(!Number.isInteger(y)||y<1900||y>2200)throw Error('Invalid year');const report=await query(db.rpc('rj_beta_report',{d,y}));if(current!==d||page!==key)return;out.replaceChildren();el('h3',`Annual report — ${y}`,out);el('p','UTC reporting year. Training credit covers department-hosted and department-verified manual records only. Current roster and current targets are used; call percentages are not eligibility-adjusted compliance measures. Empty tables may indicate disabled modules.',out);const members=report.members.map(m=>({...m,call_participation_pct:m.department_calls?Math.round(m.calls_attended/m.department_calls*1000)/10:null}));const summary=Object.entries(report.summary).map(([metric,value])=>({metric,value}));const costs=report.maintenance;const known=costs.filter(x=>x.cost!==null);el('p',`Recorded maintenance costs: $${known.reduce((a,x)=>a+Number(x.cost),0).toFixed(2)} (${costs.length-known.length} unknown costs; work orders and service entries may overlap)`,out);for(const [title,rows] of [['Summary',summary],['Member participation',members],['Training requirements',report.requirements],['Equipment replacement list (current)',report.equipment],['Apparatus inspections',report.inspections],['Recorded maintenance costs',costs]])reportTable(out,title,rows,y);button('Print report',out,()=>{document.body.classList.add('printing-report');try{window.print()}finally{document.body.classList.remove('printing-report')}});};button('Generate report',host,run);await run();
@@ -897,7 +990,7 @@ function renderMemberSetup(){const root=$('memberSetup');if(!root||!user)return;
  else{el('h3','Request submitted',root);for(const m of members.filter(x=>x.status==='pending'))el('p',(depts.find(d=>d.id===m.department_id)?.name||'Department')+' · Awaiting approval',root);el('p','Your department administrator must approve your request before you can access its dashboard.',root);button('Check approval status',root,async()=>{await refresh();if(current){page='home';await dashboard();}});}
  button('Install on your phone (optional)',root,()=>$('installGuide').showModal());}
 async function setupCount(table,d,filter){try{let q=db.from(table).select('id',{count:'exact',head:true}).eq('department_id',d);if(filter)q=filter(q);let {count,error}=await q;if(error)throw error;return count;}catch{return null;}}
-async function renderDepartmentSetup(id,d,mods,ranks,types,roster){const enabled=k=>mods.some(x=>x.module===k&&x.enabled);const [apparatus,requirements,displays]=await Promise.all([enabled('apparatus')?setupCount('rj_apparatus',id,q=>q.neq('status','Retired')):null,enabled('training_records')?setupCount('rj_training_requirements',id,q=>q.eq('active',true)):null,enabled('calls')?setupCount('rj_station_displays',id,q=>q.eq('revoked',false)):null]);if(current!==id||!members.some(m=>m.department_id===id&&m.status==='active'&&m.role==='admin'))return;const root=clear('setupBody'),panel=$('setupAssistant');panel.hidden=false;const launch=el('div','',root);launch.className='rj518-actions';button('Bulk data imports ›',launch,()=>rj518Open(id));rj519AdminPanel(root,id);const contact=el('details','',root);el('summary','Department contact information',contact);const body=el('div','',contact);contact.addEventListener('toggle',()=>{if(contact.open&&current===id&&page==='admin')void rj518Contact(id,body);});el('p','Verified department: '+d.name+' · '+d.state+' · District: '+(d.district_key||'Not configured')+'. District affiliation is managed by ReadyJake administration.',root);const adminJump=async target=>{page='admin';view();setupJump(target)};const moduleJump=async key=>{page='home';view();const tile=[...$('tiles').querySelectorAll('button')].find(b=>b.textContent===labels[key]);if(tile)tile.click();};const countStatus=(on,n)=>!on?'Optional · module disabled':n===null?'Unable to check':n>0?'Complete':'Not configured';const rows=[['Department registration',d.verified?'Complete':'Awaiting verification'],['Department code',d.code?'Complete':'Recommended','Edit',()=>adminJump('deptCode')],['Choose modules',mods.some(x=>x.enabled)?'Complete':'Choose enabled modules','Configure',()=>adminJump('moduleList')],['Rank structure',ranks.some(r=>!r.archived)?'Complete':'Add department ranks','Configure',()=>adminJump('ranks')],['EMS certification types',types.some(r=>!r.archived)?'Complete':'Optional · configure as needed','Configure',()=>adminJump('types')],['Membership and officer permissions',roster.filter(x=>x.status==='active').length>1?'Complete':'Invite members and review access','Review',()=>adminJump('roster')],['Apparatus records',countStatus(enabled('apparatus'),apparatus),enabled('apparatus')?'Open':null,()=>moduleJump('apparatus')],['Training requirements',countStatus(enabled('training_records'),requirements),enabled('training_records')?'Open':null,()=>moduleJump('training_records')],['Station displays',countStatus(enabled('calls'),displays),enabled('calls')?'Manage':null,()=>{page='admin';view();setupJump('stationControls');$('stationControls').querySelector('button')?.click()}]];let done=rows.filter(r=>r[1]==='Complete').length;let applicable=rows.filter(r=>!r[1].startsWith('Optional')).length;el('p',`${done} of ${applicable} applicable setup checks complete. Optional steps do not prevent use.`,root);const track=el('div','',root);track.className='setup-track';const fill=el('div','',track);fill.className='setup-fill';fill.style.width=`${applicable?done/applicable*100:0}%`;for(const r of rows)setupLine(root,...r);el('p','Invite firefighters using the secure ReadyJake registration link below. They request membership in your department, then an administrator approves their request. This link does not grant membership.',root);const link=location.origin+location.pathname;const msg=`Join ${d.name} on ReadyJake: ${link} — create an account, confirm your email, then request membership in ${d.name}.`;const field=el('textarea','',root);field.value=msg;field.readOnly=true;field.rows=3;button('Copy member invitation',root,async()=>{try{await navigator.clipboard.writeText(msg);notice('Invitation copied. Send it to your members.')}catch{field.focus();field.select();notice('Select and copy the invitation text.')}});}
+async function renderDepartmentSetup(id,d,mods,ranks,types,roster){const enabled=k=>mods.some(x=>x.module===k&&x.enabled);const [apparatus,requirements,displays]=await Promise.all([enabled('apparatus')?setupCount('rj_apparatus',id,q=>q.neq('status','Retired')):null,enabled('training_records')?setupCount('rj_training_requirements',id,q=>q.eq('active',true)):null,enabled('calls')?setupCount('rj_station_displays',id,q=>q.eq('revoked',false)):null]);if(current!==id||!members.some(m=>m.department_id===id&&m.status==='active'&&m.role==='admin'))return;const root=clear('setupBody'),panel=$('setupAssistant');panel.hidden=false;const launch=el('div','',root);launch.className='rj518-actions';button('Bulk data imports ›',launch,()=>rj518Open(id));button('Department data exports ›',launch,()=>rj521Open(id));rj519AdminPanel(root,id);const contact=el('details','',root);el('summary','Department contact information',contact);const body=el('div','',contact);contact.addEventListener('toggle',()=>{if(contact.open&&current===id&&page==='admin')void rj518Contact(id,body);});el('p','Verified department: '+d.name+' · '+d.state+' · District: '+(d.district_key||'Not configured')+'. District affiliation is managed by ReadyJake administration.',root);const adminJump=async target=>{page='admin';view();setupJump(target)};const moduleJump=async key=>{page='home';view();const tile=[...$('tiles').querySelectorAll('button')].find(b=>b.textContent===labels[key]);if(tile)tile.click();};const countStatus=(on,n)=>!on?'Optional · module disabled':n===null?'Unable to check':n>0?'Complete':'Not configured';const rows=[['Department registration',d.verified?'Complete':'Awaiting verification'],['Department code',d.code?'Complete':'Recommended','Edit',()=>adminJump('deptCode')],['Choose modules',mods.some(x=>x.enabled)?'Complete':'Choose enabled modules','Configure',()=>adminJump('moduleList')],['Rank structure',ranks.some(r=>!r.archived)?'Complete':'Add department ranks','Configure',()=>adminJump('ranks')],['EMS certification types',types.some(r=>!r.archived)?'Complete':'Optional · configure as needed','Configure',()=>adminJump('types')],['Membership and officer permissions',roster.filter(x=>x.status==='active').length>1?'Complete':'Invite members and review access','Review',()=>adminJump('roster')],['Apparatus records',countStatus(enabled('apparatus'),apparatus),enabled('apparatus')?'Open':null,()=>moduleJump('apparatus')],['Training requirements',countStatus(enabled('training_records'),requirements),enabled('training_records')?'Open':null,()=>moduleJump('training_records')],['Station displays',countStatus(enabled('calls'),displays),enabled('calls')?'Manage':null,()=>{page='admin';view();setupJump('stationControls');$('stationControls').querySelector('button')?.click()}]];let done=rows.filter(r=>r[1]==='Complete').length;let applicable=rows.filter(r=>!r[1].startsWith('Optional')).length;el('p',`${done} of ${applicable} applicable setup checks complete. Optional steps do not prevent use.`,root);const track=el('div','',root);track.className='setup-track';const fill=el('div','',track);fill.className='setup-fill';fill.style.width=`${applicable?done/applicable*100:0}%`;for(const r of rows)setupLine(root,...r);el('p','Invite firefighters using the secure ReadyJake registration link below. They request membership in your department, then an administrator approves their request. This link does not grant membership.',root);const link=location.origin+location.pathname;const msg=`Join ${d.name} on ReadyJake: ${link} — create an account, confirm your email, then request membership in ${d.name}.`;const field=el('textarea','',root);field.value=msg;field.readOnly=true;field.rows=3;button('Copy member invitation',root,async()=>{try{await navigator.clipboard.writeText(msg);notice('Invitation copied. Send it to your members.')}catch{field.focus();field.select();notice('Select and copy the invitation text.')}});}
 
 async function loadTreasurer(d,host){
  const manager=can(d,'treasurer');const rows=await query(db.from('rj_treasurer_reports').select('*').eq('department_id',d).order('period_end',{ascending:false}));if(current!==d||page!=='treasurer')return;

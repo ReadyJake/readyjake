@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '523'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 523. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.3 · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8 · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -160,25 +160,21 @@ async function rj519Load(id){
  catch{if(ticket===rj519Request&&key===rj519Owner)rj519Paint($('rj519DepartmentBrand'),null);}
 }
 function rj519FounderPanel(parent){
- const panel=el('details','',parent);el('summary','Department branding add-on',panel);
- const body=el('div','',panel);
- async function render(){
-  body.replaceChildren();el('p','Enable branding only for departments with the add-on. All operational modules remain independent of this setting.',body);
-  const rows=await query(db.rpc('rj519_founder_list'));
-  if(!body.isConnected)return;
-  for(const d of rows||[]){
-   const row=el('div','',body);row.className='rj519-row';
-   const info=el('div','',row);el('strong',d.name+(d.state?' · '+d.state:''),info);
-   el('p',d.entitled?(d.published?'Enabled · Published':'Enabled · Draft'):'Not enabled',info).className='muted';
-   button(d.entitled?'Disable branding':'Enable branding',row,async()=>{
-    if(!founder||!confirm((d.entitled?'Disable':'Enable')+' the branding add-on for '+d.name+'?'))return;
-    await query(db.rpc('rj519_set_entitlement',{d:d.id,enabled:!d.entitled}));
-    await render();if(current===d.id)void rj519Load(d.id);
-   });
-  }
-  if(!rows?.length)el('p','No verified active departments.',body);
+ const actor=user?.id,panel=el('details','',parent);el('summary','Department branding add-on',panel);const body=el('div','',panel);let seq=0;
+ const valid=()=>founder&&user?.id===actor&&page==='founder'&&!rj520Leaving&&panel.isConnected;
+ async function load(){const n=++seq;body.replaceChildren();el('p','Loading branding entitlements…',body);
+  const rows=await query(db.rpc('rj519_founder_list'));if(!valid()||n!==seq)return;body.replaceChildren();
+  el('p','Optional paid add-on only. Core app access is independent of branding. Entitlement changes are manual, not billing.',body);
+  el('p',`${rows.filter(x=>x.entitled).length} enabled · ${rows.filter(x=>x.published).length} published · ${rows.filter(x=>!x.entitled).length} not enabled`,body);
+  const search=personnelField(body,'Search departments'),filter=el('select','',el('label','Branding status',body));for(const [k,v] of [['all','All'],['published','Published'],['draft','Enabled / unpublished'],['disabled','Not enabled']])el('option',v,filter).value=k;
+  const list=el('div','',body);
+  function render(){list.replaceChildren();const q=search.value.trim().toLowerCase();const matches=rows.filter(x=>[x.name,x.state].join(' ').toLowerCase().includes(q)&&(filter.value==='all'||filter.value==='published'&&x.published||filter.value==='draft'&&x.entitled&&!x.published||filter.value==='disabled'&&!x.entitled));
+   for(const d of matches){const row=el('div','',list);row.className='rj519-row';const info=el('div','',row);el('strong',d.name+(d.state?' · '+d.state:''),info);el('p',d.entitled?(d.published?'Enabled · Published':'Enabled · Draft'):'Not enabled',info).className='muted';
+    button(d.entitled?'Disable branding':'Enable branding',row,async()=>{if(!valid()||!confirm((d.entitled?'Disable and unpublish':'Enable')+' the branding add-on for '+d.name+'?'))return;await query(db.rpc('rj519_set_entitlement',{d:d.id,enabled:!d.entitled}));if(valid())await load();if(current===d.id)void rj519Load(d.id);});}
+   if(!matches.length)el('p','No matching verified active departments.',list);
+  }search.oninput=filter.onchange=render;render();button('Refresh branding',body,load);
  }
- panel.addEventListener('toggle',()=>{if(panel.open)void render().catch(e=>{body.replaceChildren();el('p','Branding settings unavailable: '+e.message,body);});});
+ panel.addEventListener('toggle',()=>{if(panel.open&&valid())void load().catch(e=>{if(valid()){body.replaceChildren();el('p','Branding settings unavailable: '+e.message,body);}});else seq++;});
 }
 async function rj519PNG(file){
  if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024)
@@ -347,7 +343,7 @@ async function rj522Open(){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.3. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -363,7 +359,7 @@ async function rj522Open(){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.3',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -438,6 +434,77 @@ function rj522FounderPanel(parent){
   });
  }
  panel.addEventListener('toggle',()=>{if(panel.open)void load(false);});
+}
+
+// RC524–528: use established network, calendar, quick-look, reminder and branding permissions.
+let rj524Target=null;
+async function rj524Directory(d,parent){
+ const panel=el('details','',parent);el('summary','District directory & mutual aid coordination',panel);const host=el('div','',panel);
+ const actor=user?.id;let seq=0;
+ const valid=()=>current===d&&user?.id===actor&&!rj520Leaving&&panel.isConnected&&can(d,'network');
+ async function load(){
+  const n=++seq;host.replaceChildren();el('p','Loading district departments…',host);
+  try{const data=await query(db.rpc('rj524_directory',{d}));if(!valid()||seq!==n)return;host.replaceChildren();
+   el('p','District: '+(data.district||'Not assigned'),host);
+   el('p','For officer-to-officer planning and mutual aid coordination only. Use dispatch and established radio procedures for incident assignments. Directory listing is not an availability or response commitment.',host).className='muted';
+   const search=personnelField(host,'Find district department');const list=el('div','',host);
+   const render=()=>{list.replaceChildren();const q=search.value.trim().toLowerCase();const rows=(data.departments||[]).filter(x=>[x.name,x.code,x.state].join(' ').toLowerCase().includes(q));
+    if(!rows.length)el('p',data.district?'No matching verified district departments.':'Ask ReadyJake administration to configure the district.',list);
+    for(const x of rows){const row=el('div','',list);row.className='line';el('strong',x.name+(x.code?' · '+x.code:''),row);el('p',x.state+' · '+(x.district_calendar?'District calendar enabled':'District calendar off'),row).className='muted';
+     button('Find authorized officers',row,async()=>{if(!valid())return;rj524Target={actor,d,id:x.id,name:x.name};await openNetwork();});}
+   };search.oninput=render;render();button('Refresh directory',host,load);
+  }catch(e){if(valid()&&seq===n){host.replaceChildren();el('p','District directory unavailable: '+(e.message||e),host);button('Retry',host,load);}}
+ }
+ panel.addEventListener('toggle',()=>{if(panel.open&&valid())void load();else seq++;});
+}
+function rj525Audience(host,e){
+ const own=depts.find(x=>x.id===e.department_id),key=own?.district_key;
+ const label=el('label','',host),shared=el('input','',label);shared.type='checkbox';shared.checked=!!e.shared_district&&!!key;shared.disabled=!key;label.append(document.createTextNode(' All departments in verified district'));
+ if(!key)el('small','No district assigned; individual verified departments may be invited.',host);
+ const targets=depts.filter(d=>d.id!==e.department_id&&d.verified&&!d.archived_at),selected=new Set((e.invited_departments||[]).filter(id=>targets.some(x=>x.id===id)));
+ const search=personnelField(host,'Search verified departments');const scope=el('select','',el('label','Department list',host));el('option','All verified departments',scope).value='all';el('option','My district',scope).value='district';el('option','Selected departments',scope).value='selected';scope.value=key?'district':'all';
+ const counter=el('p','',host),list=el('div','',host);list.className='rj528-choice-list';
+ function render(){list.replaceChildren();counter.textContent=selected.size+' individually invited';const q=search.value.toLowerCase().trim();const rows=targets.filter(x=>(scope.value==='all'||scope.value==='district'&&key&&x.district_key===key||scope.value==='selected'&&selected.has(x.id))&&[x.name,x.code,x.state].join(' ').toLowerCase().includes(q));
+  if(!rows.length)el('p','No matching departments',list);for(const x of rows){const l=el('label','',list);l.className='rj523-check';const c=el('input','',l);c.type='checkbox';c.checked=selected.has(x.id);el('span',x.name+(x.code?' · '+x.code:'')+' · '+x.state,l);c.onchange=()=>{if(c.checked)selected.add(x.id);else selected.delete(x.id);counter.textContent=selected.size+' individually invited';if(scope.value==='selected')render();};}}
+ search.oninput=scope.onchange=render;render();
+ button('Select all matching district departments',host,()=>{if(!key)return;for(const x of targets.filter(x=>x.district_key===key&&[x.name,x.code,x.state].join(' ').toLowerCase().includes(search.value.toLowerCase().trim())))selected.add(x.id);render();}).disabled=!key;
+ button('Clear individual selections',host,()=>{selected.clear();render();});
+ return ()=>({shared:shared.checked,invitees:[...selected]});
+}
+function rj525Invitations(d,parent){
+ const panel=el('details','',parent);el('summary','Upcoming training invitations',panel);const host=el('div','',panel);let seq=0;
+ const actor=user?.id,valid=()=>current===d&&user?.id===actor&&page==='training'&&panel.isConnected&&!rj520Leaving;
+ async function load(){const n=++seq;host.replaceChildren();el('p','Loading upcoming training…',host);
+  try{const rows=await query(db.from('rj_training_events').select('id,department_id,title,starts_at,location,shared_district,invited_departments').neq('department_id',d).eq('cancelled',false).gte('starts_at',new Date().toISOString()).lt('starts_at',new Date(Date.now()+90*86400000).toISOString()).order('starts_at').limit(300));if(!valid()||n!==seq)return;host.replaceChildren();const key=depts.find(x=>x.id===d)?.district_key;
+   const list=rows.filter(e=>(e.invited_departments||[]).includes(d)||e.shared_district&&key&&depts.find(x=>x.id===e.department_id)?.district_key===key);
+   el('p','Next 90 days · visible invitations and district-shared training. Calendar access and RSVP are controlled by existing permissions.',host).className='muted';
+   for(const e of list){const row=el('div','',host);row.className='line';el('strong',e.title,row);el('p',(depts.find(x=>x.id===e.department_id)?.name||'Department')+' · '+new Date(e.starts_at).toLocaleString(),row);if(e.location)el('p',e.location,row);button('Open calendar day',row,async()=>{if(!valid())return;const start=new Date(e.starts_at);calendarMonth=new Date(start.getFullYear(),start.getMonth(),1);calendarDay=dayKey(start);calendarFilter='all';await loadTraining();});}if(!list.length)el('p','No visible invitations in this period.',host);button('Refresh invitations',host,load);
+  }catch(e){if(valid()&&n===seq){host.replaceChildren();el('p','Unable to load invitations: '+(e.message||e),host);}}
+ }panel.addEventListener('toggle',()=>{if(panel.open&&valid())void load();else seq++;});
+}
+function rj526ActivityRows(data){const rows=[];const add=(metric,value,possible='')=>rows.push({metric,value,possible});
+ if(data.calls){add('Incident attendance',data.calls.attended,data.calls.total);add('Fire attendance',data.calls.fire_attended,data.calls.fire_total);add('EMS attendance',data.calls.ems_attended,data.calls.ems_total);}
+ if(data.training){add('Hosted training attendance',data.training.attended,data.training.total);add('Verified department training minutes',data.training.minutes);}
+ if(data.sessions){add('Meeting attendance',data.sessions.meeting_attended,data.sessions.meeting_total);add('Work session attendance',data.sessions.work_attended,data.sessions.work_total);}
+ return rows;
+}
+function rj526Export(d,u,host,data,start,end,memberName){const actor=user?.id,rows=rj526ActivityRows(data);if(!rows.length)return;
+ const panel=el('details','',host);el('summary','Activity report / download',panel);el('p','Recorded and verified department activity for the selected period. Disabled or unauthorized metrics are omitted. This is not a compliance certification; attendance percentages are not eligibility-adjusted.',panel).className='muted';
+ const valid=()=>!rj520Leaving&&current===d&&user?.id===actor&&panel.isConnected;
+ const name=depts.find(x=>x.id===d)?.name||'Department';const formatted=rows.map(x=>({...x,department:name,member:memberName||u,member_id:u,from:start,through:end}));
+ button('Download activity CSV',panel,()=>{if(valid())downloadReport('Member-activity',start.slice(0,4),['department','member','member_id','from','through','metric','value','possible'],formatted);});
+ if(data.training?.history?.length)button('Download verified training details CSV',panel,()=>{if(valid())downloadReport('Verified-training',start.slice(0,4),['department','member','member_id','title','completed','minutes','source'],data.training.history.map(x=>({...x,department:name,member:memberName||u,member_id:u})));});
+}
+function rj527DuePanel(d,parent){
+ const panel=el('details','',parent);el('summary','Certification & equipment reminders',panel);const host=el('div','',panel);let seq=0;const actor=user?.id;
+ const valid=()=>current===d&&user?.id===actor&&!rj520Leaving&&panel.isConnected;
+ async function load(){const n=++seq;host.replaceChildren();el('p','Loading current reminders…',host);try{const data=await query(db.rpc('rj512_list',{d}));if(!valid()||n!==seq)return;host.replaceChildren();const rows=(data.items||[]).filter(x=>['qualification','equipment','equipment_inspection','apparatus'].includes(x.kind));
+  el('p','Current scheduled milestones visible to your account. Read reminders remain visible until the recorded due date or milestone changes. Check the underlying record for full status.',host).className='muted';
+  if(rj518IsAdmin(d)){try{const x=await query(db.rpc('rj527_reminder_status',{d}));if(!valid()||n!==seq)return;el('p',(x.enabled?'Department reminders enabled':'Department reminders disabled')+' · In-app scheduler '+(x.in_app_scheduler_active?'active':'not active')+' · Phone push scheduler '+(x.push_scheduler_active?'active':'not active'),host);el('small','Active scheduler does not prove delivery. Existing phone categories, registration and push worker must be working.',host);}catch(e){if(!valid()||n!==seq)return;el('p','Scheduler status unavailable.',host);}}
+  for(const x of rows){const row=el('div','',host);row.className='line';el('strong',x.title,row);el('p',x.body,row);if(!x.read_at)button('Mark as read',row,async()=>{if(!valid())return;await query(db.rpc('rj512_read',{d,k:x.notice_key}));await load();void refreshMessageBell();});}
+  if(!rows.length)el('p','No current visible expiration or inspection reminders.',host);button('Refresh reminders',host,load);
+ }catch(e){if(valid()&&n===seq){host.replaceChildren();el('p','Reminders unavailable: '+(e.message||e),host);}}}
+ panel.addEventListener('toggle',()=>{if(panel.open&&valid())void load();else seq++;});
 }
 
 // RC523: onboarding and pilot readiness. These statuses do not grant or restrict access.
@@ -608,8 +675,9 @@ function rj519AdminPanel(parent,id){
   const mottoLabel=el('label','Department motto (optional)',body),motto=el('input','',mottoLabel);motto.type='text';motto.maxLength=100;motto.value=b.motto||'';
   const colorLabel=el('label','Department accent',body),accent=el('input','',colorLabel);accent.type='color';accent.value=b.accent||'#bc5758';
   const uploadLabel=el('label','Department patch or logo',body),file=el('input','',uploadLabel);file.type='file';file.accept='image/png,image/jpeg,image/webp';
-  const preview=el('div','',body);preview.className='rj519-preview';
-  const draw=()=>rj519Paint(preview,{entitled:true,published:true,logo_png:logo,motto:motto.value,accent:accent.value});
+  el('h4','Dashboard preview',body);const preview=el('div','',body);preview.className='rj519-preview';
+ el('h4','Station display preview',body);const stationPreview=el('div','',body);stationPreview.className='rj519-preview rj528-station-preview';
+  const draw=()=>{const b={entitled:true,published:true,logo_png:logo,motto:motto.value,accent:accent.value};rj519Paint(preview,b);rj519Paint(stationPreview,b);};
   motto.oninput=accent.oninput=draw;draw();
   const info=el('p',b.published?'Currently published.':'Currently unpublished.',body);info.setAttribute('role','status');
   file.onchange=async()=>{if(!file.files?.[0])return;uploading=true;try{logo=await rj519PNG(file.files[0]);draw();info.textContent='Logo ready; save to apply.';}catch(e){info.textContent=e.message;}finally{uploading=false;file.value='';}};
@@ -624,7 +692,7 @@ function rj519AdminPanel(parent,id){
     notice(p?'Department branding published.':'Department branding unpublished.');
    }finally{saving=false;}
   }
-  button('Save and publish',actions,()=>save(true));
+  button('Save and publish',actions,()=>{if(confirm('Publish the current branding to department dashboards and station displays?'))return save(true);});
   button('Save unpublished draft',actions,()=>save(false));
  }
  panel.addEventListener('toggle',()=>{if(panel.open)void render().catch(e=>{body.replaceChildren();el('p','Branding settings unavailable: '+e.message,body);});else generation++;});
@@ -684,6 +752,7 @@ async function loadTraining(){
  let actions=el('div','',parent);actions.className='calendar-actions';button('Today',actions,async()=>{let now=new Date();calendarMonth=new Date(now.getFullYear(),now.getMonth(),1);calendarDay=dayKey(now);await loadTraining()});
  const mods=await query(db.from('modules').select('module,enabled').eq('department_id',id));
  const enabled=k=>mods.some(x=>x.module===k&&x.enabled);
+ if(enabled('district_calendar'))rj525Invitations(id,parent);
  const choices=[];
  if(admin&&enabled('training_calendar'))choices.push(['training','Training']);
  if(can(id,'events')&&enabled('training_calendar'))for(const k of [...Object.keys(eventColors),'custom'])choices.push([k,k==='custom'?'Custom event':k]);
@@ -703,7 +772,7 @@ async function loadTraining(){
  let first=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1),next=new Date(first.getFullYear(),first.getMonth()+1,1);
  let ids=members.filter(m=>m.status==='active').map(m=>m.department_id);
  let events=ids.length?await query(db.from('rj_training_events').select('*').gte('starts_at',first.toISOString()).lt('starts_at',next.toISOString()).order('starts_at')):[];
- let general=ids.length?await query(db.from('rj_calendar_events').select(calendarColumns).in('department_id',ids).gte('starts_at',first.toISOString()).lt('starts_at',next.toISOString()).order('starts_at')):[];let sessions=ids.length?await query(db.from('rj_sessions').select('*').in('department_id',ids).gte('starts_at',first.toISOString()).lt('starts_at',next.toISOString()).order('starts_at')):[];let extra=[...general.map(x=>({...x,general:true})),...sessions.map(x=>({...x,category:x.kind==='meeting'?'Department meeting':'Work session',legacy:true}))];let districtKey=depts.find(d=>d.id===id)?.district_key;const districtTraining=e=>Boolean(e.shared_district&&districtKey&&depts.find(d=>d.id===e.department_id)?.district_key===districtKey);if(calendarFilter==='department'){events=events.filter(e=>e.department_id===id);extra=extra.filter(e=>e.department_id===id)}else if(calendarFilter==='district'){events=events.filter(districtTraining);extra=extra.filter(e=>e.category==='District meeting')}else if(calendarFilter==='outside'){events=events.filter(e=>e.department_id!==id&&!districtTraining(e));extra=[]}for(let [name,color] of Object.entries(eventColors)){let z=el('span','● '+name,legend);z.style.color=color;} el('span','● Multiple events',legend).className='multiple-day'; let permits=[];if(['all','department','permits'].includes(calendarFilter)){try{permits=await rjPermitRange(id,dayKey(first),dayKey(new Date(next.getFullYear(),next.getMonth(),0)));}catch(e){el('p','Burn permit calendar unavailable: '+e.message,parent);}}if(calendarFilter==='permits'){events=[];extra=[];}el('span','● Burn permit',legend).style.color='#f59e42';const permitsOn=key=>permits.filter(p=>p.status==='issued'&&p.starts_on<=key&&p.ends_on>=key);let grid=el('div','',parent);grid.className='month-grid';for(let w of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])el('span',w,grid).className='weekday';
+ let general=ids.length?await query(db.from('rj_calendar_events').select(calendarColumns).in('department_id',ids).gte('starts_at',first.toISOString()).lt('starts_at',next.toISOString()).order('starts_at')):[];let sessions=ids.length?await query(db.from('rj_sessions').select('*').in('department_id',ids).gte('starts_at',first.toISOString()).lt('starts_at',next.toISOString()).order('starts_at')):[];let extra=[...general.map(x=>({...x,general:true})),...sessions.map(x=>({...x,category:x.kind==='meeting'?'Department meeting':'Work session',legacy:true}))];let districtKey=depts.find(d=>d.id===id)?.district_key;const districtTraining=e=>Boolean((e.shared_district||(e.invited_departments||[]).includes(id))&&districtKey&&depts.find(d=>d.id===e.department_id)?.district_key===districtKey);if(calendarFilter==='department'){events=events.filter(e=>e.department_id===id);extra=extra.filter(e=>e.department_id===id)}else if(calendarFilter==='district'){events=events.filter(districtTraining);extra=extra.filter(e=>e.category==='District meeting')}else if(calendarFilter==='outside'){events=events.filter(e=>e.department_id!==id&&!districtTraining(e));extra=[]}for(let [name,color] of Object.entries(eventColors)){let z=el('span','● '+name,legend);z.style.color=color;} el('span','● Multiple events',legend).className='multiple-day'; let permits=[];if(['all','department','permits'].includes(calendarFilter)){try{permits=await rjPermitRange(id,dayKey(first),dayKey(new Date(next.getFullYear(),next.getMonth(),0)));}catch(e){el('p','Burn permit calendar unavailable: '+e.message,parent);}}if(calendarFilter==='permits'){events=[];extra=[];}el('span','● Burn permit',legend).style.color='#f59e42';const permitsOn=key=>permits.filter(p=>p.status==='issued'&&p.starts_on<=key&&p.ends_on>=key);let grid=el('div','',parent);grid.className='month-grid';for(let w of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])el('span',w,grid).className='weekday';
  for(let i=0;i<first.getDay();i++)el('span','',grid);
  for(let n=1;n<=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();n++){
  let key=dayKey(new Date(first.getFullYear(),first.getMonth(),n));
@@ -805,7 +874,7 @@ function rjMemberDirectory(parent,rows,key,openMember,withStatus=false){
  const accountFilter=el('select','',el('label','Account type',parent));for(const [v,l] of [['all','All members'],['managed','Department managed'],['registered','Registered']])el('option',l,accountFilter).value=v;accountFilter.value=state.account||'all';accountFilter.onchange=()=>{state.account=accountFilter.value;render()};const rankFilter=key.includes(':personnel:')?el('select','',el('label','Rank',parent)):null;if(rankFilter){el('option','All ranks',rankFilter).value='';for(const rank of [...new Set(rows.map(r=>r.rank_name).filter(Boolean))].sort())el('option',rank,rankFilter).value=rank;rankFilter.value=state.rank||'';}const results=el('div','',parent);function render(){results.replaceChildren();const visible=matches();if(!visible.length)el('p','No matching members.',results);for(const r of visible){const row=el('div','',results);row.className='line';const b=button(r.display_name||r.user_id,row,()=>{state.selected=r.user_id;draw();parent.scrollIntoView({block:'start'});});b.className='rj-member-link';if(key.includes(':personnel:')){row.classList.add('rj-roster-card');const avatar=el('span',(r.display_name||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),row);avatar.className='rj-roster-avatar';row.prepend(avatar);b.textContent=(r.display_name||r.user_id)+'  ›';}el('small',[r.rank_name,r.status,r.role,r.radio_id,r.managed?'Department managed':'Registered'].filter(Boolean).join(' · '),row);}}search.oninput=()=>{state.search=search.value;render()};if(filter)filter.onchange=()=>{state.filter=filter.value;render()};if(rankFilter)rankFilter.onchange=()=>{state.rank=rankFilter.value;render()};render();}
  draw();
 }
-async function loadPersonnel(){const d=current,parent=clear('personnelBody');if(!d)return;const roster=await query(db.rpc('rj_personnel_roster',{d})),extra=await query(db.rpc('rj_extra_ranks',{d})),managed=await rj511ManagedMap(d);if(current!==d||page!=='personnel')return;const admin=members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');if(admin){const ranks=await query(db.from('ranks').select('*').eq('department_id',d).order('sort_order'));if(current!==d||page!=='personnel')return;rj511AddControl(parent,d,ranks);}for(const r of roster){r.managed=managed.get(r.user_id);r.rank_name=[r.rank_name,...extra.filter(x=>x.user_id===r.user_id).map(x=>x.rank_name)].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');}const directory=el('div','',parent);rjMemberDirectory(directory,roster,`personnel:${d}`,async(r,body)=>{if(admin&&r.managed)rj511EditControl(body,d,r,()=>loadPersonnel());if(r.user_id===user.id||['attendance','training','qualifications','equipment'].some(k=>can(d,k)))await rjQuickLook(d,r.user_id,body);if(can(d,'qualifications')||can(d,'equipment')||members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))await memberDetails(d,r,body);});}
+async function loadPersonnel(){const d=current,parent=clear('personnelBody');if(!d)return;const roster=await query(db.rpc('rj_personnel_roster',{d})),extra=await query(db.rpc('rj_extra_ranks',{d})),managed=await rj511ManagedMap(d);if(current!==d||page!=='personnel')return;const admin=members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');if(admin){const ranks=await query(db.from('ranks').select('*').eq('department_id',d).order('sort_order'));if(current!==d||page!=='personnel')return;rj511AddControl(parent,d,ranks);}for(const r of roster){r.managed=managed.get(r.user_id);r.rank_name=[r.rank_name,...extra.filter(x=>x.user_id===r.user_id).map(x=>x.rank_name)].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');}const directory=el('div','',parent);rjMemberDirectory(directory,roster,`personnel:${d}`,async(r,body)=>{if(admin&&r.managed)rj511EditControl(body,d,r,()=>loadPersonnel());if(r.user_id===user.id||['attendance','training','qualifications','equipment'].some(k=>can(d,k)))await rjQuickLook(d,r.user_id,body,r.display_name||r.profiles?.display_name||'');if(can(d,'qualifications')||can(d,'equipment')||members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))await memberDetails(d,r,body);});}
 async function memberDetails(d,r,parent){
  if(members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin')){let a=await query(db.from('rj_member_assignments').select('*').eq('department_id',d).eq('user_id',r.user_id));el('h3','Duty assignments',parent);for(let x of a){let row=el('div',x.assignment,parent);button('Remove',row,async()=>{if(!confirm('Remove assignment?'))return;await query(db.from('rj_member_assignments').delete().eq('department_id',d).eq('user_id',r.user_id).eq('assignment',x.assignment));parent.replaceChildren();await memberDetails(d,r,parent)})}let assignment=personnelField(parent,'Add assignment');assignment.maxLength=100;button('Add assignment',parent,async()=>{if(!assignment.value.trim())throw Error('Enter assignment');await query(db.from('rj_member_assignments').insert({department_id:d,user_id:r.user_id,assignment:assignment.value.trim()}));parent.replaceChildren();await memberDetails(d,r,parent)});}
  if(can(d,'equipment')){el('h3','Member PPE sizes',parent);let sizes=await query(db.from('rj_ppe_sizes').select('*').eq('user_id',r.user_id).maybeSingle());for(let [k,l] of Object.entries(ppeFields))el('p',l+': '+(sizes?.[k]||'Unknown'),parent);
@@ -927,10 +996,10 @@ async function historicalCSV(parent,d){
 }
 
 function sharingForm(e,parent){
- parent.querySelector('.sharing-form')?.remove();const f=el('section','',parent);f.className='sharing-form';el('h3','Training audience',f);el('p','Home department members always have access. Invited departments must enable District calendar.',f);
- const label=el('label','',f),shared=el('input','',label);shared.type='checkbox';shared.checked=e.shared_district;label.append(document.createTextNode('All departments in verified district'));
- const choices=[];for(const d of depts.filter(d=>d.id!==e.department_id)){const l=el('label','',f),c=el('input','',l);c.type='checkbox';c.value=d.id;c.checked=(e.invited_departments||[]).includes(d.id);l.append(document.createTextNode((d.code||d.name)+' · '+d.state));choices.push(c)}
- button('Save training audience',f,async()=>{await query(db.rpc('rj_share_training',{e:e.id,shared:shared.checked,invitees:choices.filter(c=>c.checked).map(c=>c.value)}));await loadTraining()});button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove());
+ parent.querySelector('.sharing-form')?.remove();const f=el('section','',parent);f.className='sharing-form';el('h3','Training invitations',f);el('p','Home department members always have access. Invited departments must enable District calendar. Invitations make training visible in their calendar; they do not enroll members or automatically send a new phone notification.',f);
+ const collect=rj525Audience(f,e);
+ button('Save training invitations',f,async()=>{if(!f.isConnected||!can(e.department_id,'training'))return;const audience=collect();if(!confirm('Save the selected training audience?'))return;await query(db.rpc('rj_share_training',{e:e.id,...audience}));notice('Training audience saved. Members can RSVP in their calendar.');await loadTraining();});
+ button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove());
 }
 
 function normalizeAssetCode(v){return String(v??'').trim().toLowerCase();}
@@ -1345,7 +1414,7 @@ async function loadMemberProfile(){
  const host=clear('memberProfileBody'); if(!profile){el('p','Complete your account name in My ReadyJake first.',host);return;}
  el('h2',profile.display_name,host);el('p',user.email||'',host);
  for(const m of members.filter(x=>x.status==='active')){const d=depts.find(x=>x.id===m.department_id);if(!d)continue;const rank=m.rank_id?await query(db.from('ranks').select('name').eq('id',m.rank_id).maybeSingle()):null;const extra=await query(db.rpc('rj_extra_ranks',{d:m.department_id}));el('p',formatIdentity(profile.display_name,rank?.name,m.radio_id)+' · '+d.name,host);for(const x of extra.filter(x=>x.user_id===user.id&&x.rank_id!==m.rank_id))el('p','Additional position: '+x.rank_name,host);}
- if(current&&members.some(m=>m.department_id===current&&m.status==='active'))await rjQuickLook(current,user.id,host);
+ if(current&&members.some(m=>m.department_id===current&&m.status==='active')){rj527DuePanel(current,host);await rjQuickLook(current,user.id,host,profile.display_name);}
  const saved=await query(db.from('rj_ppe_sizes').select('*').eq('user_id',user.id).maybeSingle());
  const form=el('section','',host);form.hidden=true;button('Edit profile',host,()=>{form.hidden=!form.hidden;if(!form.hidden)form.scrollIntoView({block:'nearest'});});
  const name=personnelField(form,'Name only (no rank or radio identifier)',profile.display_name);name.maxLength=100;const inputs={};for(const [k,l] of Object.entries(ppeFields)){inputs[k]=personnelField(form,l,saved?.[k]);inputs[k].maxLength=100;}
@@ -1386,16 +1455,17 @@ async function extraRankEditor(d,m,ranks,host){host.querySelector('.extra-rank-e
 // RC3.3 — private internal and external officer conversations.
 async function openNetwork(){page='network';view();window.scrollTo(0,0);await loadNetwork();}
 async function loadNetwork(){
- const host=clear('networkBody'),u=user.id;const allowed=members.filter(m=>can(m.department_id,'network'));const valid=()=>page==='network'&&user?.id===u&&host.isConnected;
+ const host=clear('networkBody'),u=user.id;const target=rj524Target?.actor===u&&rj524Target.d===current?rj524Target:null;rj524Target=null;let targetId=target?.id||null;const allowed=members.filter(m=>can(m.department_id,'network'));const valid=()=>page==='network'&&user?.id===u&&host.isConnected;
  el('p','Private officer communications. Not for emergency dispatch or patient information.',host);
  button('Back to Message Center',host,async()=>{page='communications';view();await loadOfficeModule('communications')});
  const inbox=await query(db.rpc('rj_network_inbox'));if(!valid())return;
  renderChatInbox(host,inbox.map(x=>({time:x.last_at,title:x.subject,sub:x.participants||'Officer Network',preview:'Officer conversation',blue:Number(x.blue),green:Number(x.green),open:()=>openNetworkThread(x,loadNetwork)})),'No conversations yet.');
  if(!allowed.length){el('p','Ask your department administrator to grant Officer Network permission.',host);return;}
  const f=el('details','',host);el('summary','+ New officer message',f);const affiliation=el('select','',f);for(const m of allowed){const dep=depts.find(d=>d.id===m.department_id);if(dep)el('option',dep.name,affiliation).value=dep.id;}if(allowed.some(m=>m.department_id===current))affiliation.value=current;
- const search=el('input','',f);search.placeholder='Name, rank, department, district or state';const scope=el('select','',f);el('option','All departments',scope).value='all';el('option','My department',scope).value='local';const result=el('div','',f),selected=new Map(),chosen=el('div','',f);const renderSelected=()=>{chosen.replaceChildren();el('p',`${selected.size} selected (maximum 30)`,chosen);for(const [id,x] of selected){const row=el('div',x.display_name+' · '+x.department_name,chosen);button('Remove',row,()=>{selected.delete(id);renderSelected();for(const box of result.querySelectorAll('input'))if(box.dataset.uid===id)box.checked=false;});}};
- let seq=0;const run=async()=>{const token=++seq,d=affiliation.value;if(!d)return;const rows=await query(db.rpc('rj_network_directory',{d,q:search.value,local_only:scope.value==='local'}));if(!valid()||token!==seq)return;result.replaceChildren();if(!rows.length)el('p','No matching authorized officers.',result);for(const x of rows){const row=el('label','',result);row.className='network-row';row.style.display='block';const box=el('input','',row);box.type='checkbox';box.dataset.uid=x.user_id;box.checked=selected.get(x.user_id)?.department_id===x.department_id;row.append(document.createTextNode(`${x.display_name} · ${x.department_name} (${x.state})${x.titles?' · '+x.titles:''}`));box.onchange=()=>{if(box.checked){if(selected.size>=30&&!selected.has(x.user_id)){box.checked=false;return;}selected.set(x.user_id,x);}else if(selected.get(x.user_id)?.department_id===x.department_id)selected.delete(x.user_id);for(const other of result.querySelectorAll('input'))if(other!==box&&other.dataset.uid===x.user_id)other.checked=false;renderSelected();};}};
- button('Search officers',f,run);scope.onchange=wrap(run);affiliation.onchange=wrap(async()=>{selected.clear();renderSelected();await run()});renderSelected();const title=personnelField(f,'Subject','','text');title.maxLength=200;const body=maintenanceNotes(f,'Private message');body.maxLength=4000;const send=button('Send message to selected officers',f,async()=>{if(!selected.size||!title.value.trim()||!body.value.trim())throw Error('Select officers and enter a subject and message');send.disabled=true;try{const k=await query(db.rpc('rj_network_create',{d:affiliation.value,t:title.value,b:body.value,people:[...selected.values()].map(x=>({user_id:x.user_id,department_id:x.department_id}))}));if(valid())await openNetworkThread({thread_id:k,subject:title.value});}finally{send.disabled=false;}});f.addEventListener('toggle',()=>{if(!f.open){title.value='';body.value='';selected.clear();renderSelected();for(const box of result.querySelectorAll('input'))box.checked=false;}});await run();
+ if(target&&allowed.some(m=>m.department_id===target.d)){affiliation.value=target.d;f.open=true;}
+ const search=el('input','',f);search.placeholder='Name, rank, department, district or state';if(target)search.value=target.name;const scope=el('select','',f);el('option','All departments',scope).value='all';el('option','My department',scope).value='local';const result=el('div','',f),selected=new Map(),chosen=el('div','',f);const renderSelected=()=>{chosen.replaceChildren();el('p',`${selected.size} selected (maximum 30)`,chosen);for(const [id,x] of selected){const row=el('div',x.display_name+' · '+x.department_name,chosen);button('Remove',row,()=>{selected.delete(id);renderSelected();for(const box of result.querySelectorAll('input'))if(box.dataset.uid===id)box.checked=false;});}};
+ let seq=0;const run=async()=>{const token=++seq,d=affiliation.value;if(!d)return;let rows=await query(db.rpc('rj_network_directory',{d,q:search.value,local_only:scope.value==='local'}));if(!valid()||token!==seq)return;if(targetId)rows=rows.filter(x=>x.department_id===targetId);result.replaceChildren();if(!rows.length)el('p','No matching authorized officers.',result);for(const x of rows){const row=el('label','',result);row.className='network-row';row.style.display='block';const box=el('input','',row);box.type='checkbox';box.dataset.uid=x.user_id;box.checked=selected.get(x.user_id)?.department_id===x.department_id;row.append(document.createTextNode(`${x.display_name} · ${x.department_name} (${x.state})${x.titles?' · '+x.titles:''}`));box.onchange=()=>{if(box.checked){if(selected.size>=30&&!selected.has(x.user_id)){box.checked=false;return;}selected.set(x.user_id,x);}else if(selected.get(x.user_id)?.department_id===x.department_id)selected.delete(x.user_id);for(const other of result.querySelectorAll('input'))if(other!==box&&other.dataset.uid===x.user_id)other.checked=false;renderSelected();};}};
+ button('Search officers',f,run);if(target){const focused=el('p','Directory selection: '+target.name,f);button('Search all authorized officers',f,async()=>{targetId=null;focused.remove();search.value='';selected.clear();renderSelected();await run();});}scope.onchange=wrap(run);affiliation.onchange=wrap(async()=>{targetId=null;selected.clear();renderSelected();await run()});renderSelected();const title=personnelField(f,'Subject','','text');title.maxLength=200;const body=maintenanceNotes(f,'Private message');body.maxLength=4000;const send=button('Send message to selected officers',f,async()=>{if(!selected.size||!title.value.trim()||!body.value.trim())throw Error('Select officers and enter a subject and message');send.disabled=true;try{const k=await query(db.rpc('rj_network_create',{d:affiliation.value,t:title.value,b:body.value,people:[...selected.values()].map(x=>({user_id:x.user_id,department_id:x.department_id}))}));if(valid())await openNetworkThread({thread_id:k,subject:title.value});}finally{send.disabled=false;}});f.addEventListener('toggle',()=>{if(!f.open){title.value='';body.value='';selected.clear();renderSelected();for(const box of result.querySelectorAll('input'))box.checked=false;}});await run();
 }
 // RC3.3 — conversation inbox and reusable private chat window.
 function renderChatInbox(host,entries,empty){
@@ -1925,12 +1995,12 @@ async function eventAutoSettings(d,root){
 async function eventAutoReminder(d,section){try{const rows=await query(db.rpc('rj_event_auto_reminders',{d}));if(current!==d||!section.isConnected||!rows?.length)return;const n=el('p','Attendance check-in open: '+rows.map(r=>r.title).join(' · ')+' — scan the event QR at the station or with your officer.',section);n.setAttribute('role','status');n.className='muted';}catch{ /* keep dashboard usable during SQL deployment */ }}
 
 // RC502: authorized read-only member quick look; no client-side aggregation of restricted records.
-async function rjQuickLook(d,u,parent){
+async function rjQuickLook(d,u,parent,memberName=''){
  const box=el('section','',parent);box.className='rj-quicklook';el('h3','Member quick look',box);
  const picker=el('div','',box);picker.className='rj-quick-period';const out=el('div','',box);let seq=0;
  const today=new Date().toISOString().slice(0,10),year=today.slice(0,4);
  const range=el('div','',box);range.hidden=true;const from=personnelField(range,'From (UTC)',year+'-01-01','date'),to=personnelField(range,'Through (UTC)',today,'date');
- const controls=[];async function load(mode){const request=++seq;range.hidden=mode!=='custom';for(const [k,b] of controls){b.setAttribute('aria-pressed',String(k===mode));}const start=mode==='month'?today.slice(0,7)+'-01':mode==='all'?'1900-01-01':mode==='custom'?from.value:year+'-01-01';const end=mode==='custom'?to.value:today;out.replaceChildren();if(!start||!end||start>end){el('p','Choose a valid date range.',out);return;}el('p','Loading statistics…',out);
+ const controls=[];async function load(mode){const request=++seq;range.hidden=mode!=='custom';for(const [k,b] of controls){b.setAttribute('aria-pressed',String(k===mode));}const start=mode==='month'?today.slice(0,7)+'-01':mode==='all'?'1900-01-01':mode==='custom'?from.value:mode==='lastyear'?(Number(year)-1)+'-01-01':year+'-01-01';const end=mode==='custom'?to.value:mode==='lastyear'?(Number(year)-1)+'-12-31':today;out.replaceChildren();if(!start||!end||start>end){el('p','Choose a valid date range.',out);return;}el('p','Loading statistics…',out);
  try{const data=await query(db.rpc('rj_member_quicklook',{d,u,from_day:start,to_day:end}));if(request!==seq||!box.isConnected||current!==d)return;out.replaceChildren();el('small',`${start} through ${end} · UTC · verified/recorded attendance`,out);const grid=el('div','',out);grid.className='rj-quick-grid';
  function metric(label,value,sub){const tile=el('div','',grid);tile.className='rj-quick-tile';el('small',label,tile);el('strong',String(value),tile);if(sub)el('small',sub,tile);}
  function ratio(label,n,total){metric(label,`${n} / ${total}`,total?`${Math.round(n/total*100)}%`:'No scheduled/logged events');}
@@ -1942,9 +2012,10 @@ async function rjQuickLook(d,u,parent){
  if(!grid.childElementCount)el('p','No statistics available for your permissions or enabled modules.',out);
  el('small','Percentages use all logged non-cancelled incidents or started department events in the selected period, not membership eligibility or shift-adjusted totals. Joint calls count in both service categories; station/standby attendance counts. Current credential and equipment counts ignore the date filter.',out);
  if(data.training){const history=el('details','',out);el('summary',`Verified training history (${data.training.history.length})`,history);for(const r of data.training.history){const line=el('div','',history);line.className='line';el('strong',r.title,line);el('p',r.completed.slice(0,10)+' · '+durationText(r.minutes)+' · '+r.source,line);}if(!data.training.history.length)el('p','No verified records in this period.',history);}
+ rj526Export(d,u,out,data,start,end,memberName);
  if(u===user.id){const other=el('details','',out);el('summary','My portable training from other departments',other);button('View portable training',other,async()=>{const rows=await query(db.rpc('rj_my_training'));if(!other.isConnected||current!==d)return;other.querySelector('.rj-portable-quick')?.remove();const list=el('div','',other);list.className='rj-portable-quick';const filtered=rows.filter(r=>String(r.starts_at).slice(0,10)>=start&&String(r.starts_at).slice(0,10)<=end);el('p','All hosted verified training across accessible departments: '+durationText(filtered.reduce((n,r)=>n+Number(r.minutes||0),0)),list);for(const r of filtered)el('p',r.title+' · '+r.department+' · '+String(r.starts_at).slice(0,10)+' · '+durationText(r.minutes),list);el('small','This list includes local training too; do not add to the department total.',list);});}
  }catch(e){if(request===seq&&box.isConnected){out.replaceChildren();el('p','Quick look unavailable: '+(e.message||e),out);}}}
- for(const [k,label] of [['month','This month'],['ytd','YTD'],['all','Lifetime'],['custom','Custom']])controls.push([k,button(label,picker,()=>load(k))]);button('Apply dates',range,()=>load('custom'));await load('ytd');
+ for(const [k,label] of [['month','This month'],['ytd','YTD'],['lastyear','Last year'],['all','Lifetime'],['custom','Custom']])controls.push([k,button(label,picker,()=>load(k))]);button('Apply dates',range,()=>load('custom'));await load('ytd');
 }
 
 // RC503: preserve original navigation buttons and their permission checks.
@@ -2092,6 +2163,7 @@ async function rj513Load(d){
  const toolbar=el('div','',host);toolbar.className='rj513-toolbar';
  button('‹ Dashboard',toolbar,async()=>{if(current!==d||user?.id!==actor)return;page='home';await dashboard();}).className='secondary';
  const refresh=button('Refresh',toolbar,()=>rj513Load(d));refresh.className='secondary';
+ if(can(d,'network'))void rj524Directory(d,host);rj527DuePanel(d,host);
  if(rj514Allowed(d))button('Department readiness ›',toolbar,()=>rj514Open(d)).className='rj514-launch';
  if(rj518IsAdmin(d))button('Department setup & imports ›',toolbar,()=>rj518Open(d));
  if(members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))button('Department reports ›',toolbar,async()=>{if(current!==d||user?.id!==actor)return;const mod=await query(db.from('modules').select('enabled').eq('department_id',d).eq('module','reports').maybeSingle());if(!mod?.enabled)throw Error('Enable Reporting in Department Admin first');if(current!==d||user?.id!==actor)return;page='reports';view();window.scrollTo(0,0);await loadOfficeModule('reports');});

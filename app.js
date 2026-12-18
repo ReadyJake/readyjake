@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '520'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '520a'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 520. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 520a. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.0 · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.0a · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -538,24 +538,42 @@ function sharingForm(e,parent){
 
 function normalizeAssetCode(v){return String(v??'').trim().toLowerCase();}
 function assetLookupText(x,extra=''){return [x.item,x.asset_number,x.serial_number,x.barcode_value,x.category,x.location,extra].filter(Boolean).join(' ').toLowerCase();}
+// RC520a: match the decoder to the visibly cropped camera image, not the hidden sensor margins.
+function rj520aScanCrop(sw,sh,vw,vh,wide){
+ if(!wide||!vw||!vh||!sw||!sh)return {x:0,y:0,w:sw,h:sh};
+ const target=vw/vh,source=sw/sh;
+ if(source>target){const w=Math.min(sw,sh*target);return {x:(sw-w)/2,y:0,w,h:sh};}
+ const h=Math.min(sh,sw/target);return {x:0,y:(sh-h)/2,w:sw,h};
+}
 async function openEquipmentLookup({title,rows=[],onFound,onCode}){
  if(document.getElementById('rjEquipmentScanner'))return;
  const dlg=document.createElement('dialog');dlg.id='rjEquipmentScanner';document.body.append(dlg);el('h2',title||'Scan equipment barcode',dlg);
  const status=el('p','Camera is optional. Scan a barcode / QR label or type the printed number below.',dlg);status.setAttribute('role','status');
- const video=el('video','',dlg);video.playsInline=true;video.muted=true;video.autoplay=true;video.hidden=true;
- const canvas=document.createElement('canvas');let stream=null,frame=0,closed=false,running=false,detector=null,reader=null,zxing=null;
- const stop=()=>{running=false;cancelAnimationFrame(frame);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true};
- const close=()=>{closed=true;stop();dlg.close();dlg.remove()};dlg.addEventListener('cancel',e=>{e.preventDefault();close()});
+ const viewport=el('div','',dlg);viewport.className='rj520a-scan-viewport';viewport.hidden=true;viewport.dataset.view='wide';
+ const video=el('video','',viewport);video.playsInline=true;video.muted=true;video.autoplay=true;video.hidden=true;video.setAttribute('aria-label','Rear camera barcode preview');
+ const scanGuide=el('div','',viewport);scanGuide.className='rj520a-scan-guide';scanGuide.setAttribute('aria-hidden','true');
+ const modes=el('div','',dlg);modes.className='rj520a-scan-modes';modes.hidden=true;
+ let wide=true;
+ const layout=()=>{viewport.dataset.view=wide?'wide':'full';const w=video.videoWidth,h=video.videoHeight;if(w&&h)viewport.style.setProperty('--rj520a-native-ratio',String(w/h));wideButton.setAttribute('aria-pressed',String(wide));fullButton.setAttribute('aria-pressed',String(!wide));};
+ const wideButton=button('Wide barcode view',modes,()=>{wide=true;layout();});
+ const fullButton=button('Full camera view',modes,()=>{wide=false;layout();});
+ video.addEventListener('loadedmetadata',layout);video.addEventListener('resize',layout);layout();
+ const canvas=document.createElement('canvas');let stream=null,frame=0,closed=false,running=false,reader=null,zxing=null,cameraGeneration=0,starting=false;
+ const stop=()=>{cameraGeneration++;running=false;cancelAnimationFrame(frame);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;viewport.hidden=true;modes.hidden=true};
+ const suspend=()=>{if(running||starting||stream){stop();status.textContent='Camera paused. Start the rear camera to scan again.';}};
+ const onVisibility=()=>{if(document.hidden)suspend();};
+ const close=()=>{if(closed)return;closed=true;stop();document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',suspend);if(dlg.open)dlg.close();dlg.remove();};
+ dlg.addEventListener('cancel',e=>{e.preventDefault();close()});dlg.addEventListener('close',close);document.addEventListener('visibilitychange',onVisibility);window.addEventListener('pagehide',suspend);
  const route=async raw=>{const code=String(raw??'').trim();if(!code)throw Error('Enter or scan a barcode, asset number or serial number');input.value=code;stop();if(onCode){close();await onCode(code);return;}const matches=rows.filter(x=>normalizeAssetCode(x.barcode_value)===normalizeAssetCode(code)||normalizeAssetCode(x.asset_number)===normalizeAssetCode(code)||normalizeAssetCode(x.serial_number)===normalizeAssetCode(code)||normalizeAssetCode(x.electronic_id)===normalizeAssetCode(code));if(!matches.length)throw Error('Read '+code+' — no matching equipment. Associate this label in Edit equipment first.');if(matches.length>1)throw Error('Read '+code+' — multiple matching assets. Search manually.');close();await onFound(matches[0],code)};
  const input=personnelField(dlg,'Barcode / asset number');input.maxLength=2048;
  button(onCode?'Use label number':'Find equipment',dlg,async()=>{try{await route(input.value)}catch(e){status.textContent=e.message;throw e}});
- const start=button('Start rear camera',dlg,async()=>{if(running)return;start.disabled=true;try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Use HTTPS or type the label number.');status.textContent='Starting camera…';const got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});if(closed){got.getTracks().forEach(t=>t.stop());return}stream=got;video.srcObject=stream;video.hidden=false;await video.play();if(closed)return;
+ const start=button('Start rear camera',dlg,async()=>{if(running||starting)return;starting=true;const generation=++cameraGeneration;start.disabled=true;try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Use HTTPS or type the label number.');status.textContent='Starting camera…';const got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});if(closed||generation!==cameraGeneration||document.hidden){got.getTracks().forEach(t=>t.stop());return}stream=got;video.srcObject=stream;video.hidden=false;viewport.hidden=false;modes.hidden=false;await video.play();if(closed||generation!==cameraGeneration)return;layout();
  // ZXing supports ordinary one-dimensional barcodes on Safari as well as QR.
  zxing=await import('https://esm.sh/@zxing/library@0.21.3?bundle');
  const hints=new Map();hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS,[zxing.BarcodeFormat.CODE_128,zxing.BarcodeFormat.CODE_39,zxing.BarcodeFormat.CODE_93,zxing.BarcodeFormat.EAN_13,zxing.BarcodeFormat.EAN_8,zxing.BarcodeFormat.UPC_A,zxing.BarcodeFormat.UPC_E,zxing.BarcodeFormat.ITF,zxing.BarcodeFormat.CODABAR,zxing.BarcodeFormat.QR_CODE,zxing.BarcodeFormat.DATA_MATRIX]);hints.set(zxing.DecodeHintType.TRY_HARDER,true);reader=new zxing.MultiFormatReader();reader.setHints(hints);
- if(closed)return;running=true;status.textContent='Align the entire barcode horizontally, including the blank margins. Hold steady.';let last=0;
- const scan=async ts=>{if(!running||closed)return;if(ts-last>250&&video.readyState>=2&&video.videoWidth){last=ts;try{const scale=Math.min(1,1600/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,0,0,canvas.width,canvas.height);const im=ctx.getImageData(0,0,canvas.width,canvas.height);const gray=new Uint8ClampedArray(im.width*im.height);for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(im.data[j]+2*im.data[j+1]+im.data[j+2])>>2;const bitmap=new zxing.BinaryBitmap(new zxing.HybridBinarizer(new zxing.RGBLuminanceSource(gray,im.width,im.height)));let raw;try{raw=reader.decodeWithState(bitmap).getText()}catch(e){if(!(e instanceof zxing.NotFoundException||e instanceof zxing.ChecksumException||e instanceof zxing.FormatException))throw e}if(raw){try{await route(raw)}catch(e){status.textContent=e.message||String(e)}return}}catch(e){stop();status.textContent='Scanner error: '+(e.message||e);return}}if(running&&!closed)frame=requestAnimationFrame(scan)};frame=requestAnimationFrame(scan);
- }catch(e){stop();status.textContent='Camera or decoder unavailable: '+(e.message||e)+'. Type the label number instead.'}finally{start.disabled=false}});
+ if(closed||generation!==cameraGeneration)return;running=true;status.textContent='Center the entire barcode in the frame, including its blank margins. Hold steady.';let last=0;
+ const scan=async ts=>{if(!running||closed)return;if(ts-last>250&&video.readyState>=2&&video.videoWidth){last=ts;try{const crop=rj520aScanCrop(video.videoWidth,video.videoHeight,video.clientWidth,video.clientHeight,wide);const scale=Math.min(1,1600/Math.max(crop.w,crop.h));canvas.width=Math.max(1,Math.round(crop.w*scale));canvas.height=Math.max(1,Math.round(crop.h*scale));const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,crop.x,crop.y,crop.w,crop.h,0,0,canvas.width,canvas.height);const im=ctx.getImageData(0,0,canvas.width,canvas.height);const gray=new Uint8ClampedArray(im.width*im.height);for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(im.data[j]+2*im.data[j+1]+im.data[j+2])>>2;const bitmap=new zxing.BinaryBitmap(new zxing.HybridBinarizer(new zxing.RGBLuminanceSource(gray,im.width,im.height)));let raw;try{raw=reader.decodeWithState(bitmap).getText()}catch(e){if(!(e instanceof zxing.NotFoundException||e instanceof zxing.ChecksumException||e instanceof zxing.FormatException))throw e}if(raw){try{await route(raw)}catch(e){status.textContent=e.message||String(e)}return}}catch(e){stop();status.textContent='Scanner error: '+(e.message||e);return}}if(running&&!closed)frame=requestAnimationFrame(scan)};frame=requestAnimationFrame(scan);
+ }catch(e){if(!closed&&generation===cameraGeneration){stop();status.textContent='Camera or decoder unavailable: '+(e.message||e)+'. Type the label number instead.'}}finally{starting=false;start.disabled=false}});
  button('Close scanner',dlg,close);dlg.showModal();
 }
 

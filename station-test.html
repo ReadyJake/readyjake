@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#17191c">
+<title>ReadyJake · Station QR test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#17191c;color:#f6f1e7;font:16px/1.55 system-ui,sans-serif}main{max-width:460px;margin:0 auto;padding:max(30px,env(safe-area-inset-top)) 22px;text-align:center}img{width:220px;max-width:85%;height:auto}section{background:#242a33;border:1px solid #87704a;border-radius:16px;padding:24px;margin:22px 0}h1{font-size:24px;color:#f0d39a}#result{font-size:20px;font-weight:700}#result[data-state=ok]{color:#9ce5ab}#result[data-state=error]{color:#ffd08b}button,a{display:block;color:#f0d39a;padding:12px 16px;font:inherit}button{width:100%;background:#20252d;border:1px solid #677484;border-radius:8px;cursor:pointer}p{margin:12px 0}small{color:#bdc1c7}
+</style>
+</head>
+<body>
+<main>
+<img src="readyjake-heritage-rc513c.png" alt="ReadyJake — Ready for every call">
+<section>
+<h1>Station QR test</h1>
+<p id="result" role="status" aria-live="polite">Checking test code…</p>
+<p id="detail">This is a test only. No attendance, incident or member record will be created.</p>
+<button type="button" id="retry" hidden>Retry verification</button>
+<noscript>Enable JavaScript to verify this test code.</noscript>
+</section>
+<a href="./">Open ReadyJake</a>
+<small>ReadyJake · RC5.2.8c</small>
+</main>
+<script src="config.js"></script>
+<script type="module">
+const result=document.getElementById('result'), detail=document.getElementById('detail'),retry=document.getElementById('retry');
+const token=new URLSearchParams(location.hash.slice(1)).get('test');
+const validUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function check(){
+ retry.hidden=true;
+ if(!token||!validUUID.test(token)){result.dataset.state='error';result.textContent='Invalid test code';return;}
+ result.dataset.state='';result.textContent='Checking test code…';
+ try{
+  const cfg=window.READYJAKE_CONFIG;
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2');
+  const client=createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);
+  let response;try{response=await client.rpc('rj528c_station_test_check',{t:token}).abortSignal(controller.signal);}finally{clearTimeout(timer);}
+  if(response.error)throw response.error;
+  if(response.data===true){result.dataset.state='ok';result.textContent='✓ Station QR test successful';detail.textContent='The station display QR reached your phone and was verified. No attendance was recorded.';}
+  else{result.dataset.state='error';result.textContent='Test expired or stopped';detail.textContent='Ask your department administrator to push a fresh test code. No attendance was recorded.';}
+ }catch{result.dataset.state='error';result.textContent='Unable to verify test';detail.textContent='Check your connection and retry. No attendance was recorded.';retry.hidden=false;}
+}
+retry.addEventListener('click',check);check();
+</script>
+</body>
+</html>

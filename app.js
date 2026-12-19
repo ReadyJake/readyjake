@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528c'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528d'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528c. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528d. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8c · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8d · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -343,7 +343,7 @@ async function rj522Open(){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8c. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8d. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -359,7 +359,7 @@ async function rj522Open(){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8c',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8d',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -1331,10 +1331,11 @@ async function stationAdmin(d,root){root.querySelector('.station-admin')?.remove
 async function rj528cTestControls(d,root,count){
  const box=el('section','',root);box.className='rj528c-test-controls';
  el('h3','Station QR test',box);
- el('p','Push a five-minute TEST ONLY code to this department’s registered displays. Real attendance QR codes take priority. Scan with your phone camera; no sign-in or attendance record, and no phone notification.',box);
+ el('p','Push a five-minute TEST ONLY code to this department’s registered displays. Real attendance QR codes take priority. Use Scan test QR below or your phone’s regular camera. This is not a calendar event, creates no attendance record, and sends no phone notification.',box);
  const status=el('p','Checking test status…',box);status.setAttribute('role','status');
  const actions=el('div','',box);let running=false;
  const start=button('Push test QR',actions,()=>run('start'));
+ const scan=button('Scan test QR',actions,()=>openAttendanceScanner(d));scan.className='rj528d-scan-test';
  const stop=button('Stop test QR',actions,()=>run('stop'));
  const refresh=button('Refresh test status',actions,()=>run('status'));
  function paint(data){
@@ -1645,22 +1646,48 @@ async function loadElectronics(){
 function electronicsImport(d,host){host.replaceChildren();const f=el('section','',host);el('h3','Import existing electronics inventory',f);el('p','Upload CSV or paste authorized spreadsheet rows with a header row. Map columns, preview, then import up to 250 records. Dates must be YYYY-MM-DD. Assign equipment after import; include old assignment text in Notes if needed. Duplicate identifiers reject the entire batch.',f);const file=el('input','',f);file.type='file';file.accept='.csv,.tsv,text/csv,text/tab-separated-values';const text=el('textarea','',f);text.rows=6;text.placeholder='Paste CSV or tab-separated spreadsheet rows';file.onchange=wrap(async()=>{if(!file.files[0])return;if(file.files[0].size>1000000)throw Error('File too large');text.value=await file.files[0].text();});const out=el('div','',f);button('Map columns',f,()=>{out.replaceChildren();const raw=text.value.trim();if(!raw)throw Error('Paste or upload inventory first');const table=raw.split(/\r?\n/,1)[0].includes('\t')?raw.split(/\r?\n/).filter(Boolean).map(s=>s.split('\t')):parseTrainingCSV(raw);const headers=table.shift();if(!headers||!table.length||table.length>250||table.some(r=>r.length!==headers.length))throw Error('Expected a header and 1–250 rows with matching column counts');const mappings={};const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');const options=[['','Not imported'],...headers.map((h,i)=>[String(i),h])];for(const [k,l] of [...electronicFields,['category','Category'],['condition','Condition'],['service_section','Inventory section']]){const idx=headers.findIndex(h=>norm(h)===norm(k)||norm(h)===norm(l));mappings[k]=electronicSelect(out,l,options,idx<0?'':String(idx));}const defaultCategory=electronicSelect(out,'Default category if not mapped',electronicCategories.map(x=>[x,x]),'Other electronics');const preview=el('div','',out);button('Preview import',out,()=>{preview.replaceChildren();const payload=table.map(r=>{const x={category:defaultCategory.value};for(const [k,v] of Object.entries(mappings)){if(v.value==='')continue;const t=r[Number(v.value)].trim();if(electronicFields.some(z=>z[0]===k&&z[2]==='date')){if(t&&!/^\d{4}-\d{2}-\d{2}$/.test(t))throw Error('Use YYYY-MM-DD dates: '+t);x[k]=t||null;}else if(k==='replacement_cost'){if(t&&(!Number.isFinite(Number(t))||Number(t)<0))throw Error('Invalid replacement cost: '+t);x[k]=t?Number(t):null;}else if(t)x[k]=t;}if(!x.item||!electronicCategories.includes(x.category)||x.condition&&!electronicConditions.includes(x.condition)||x.service_section&&!['fire','ems','shared','unclassified'].includes(x.service_section))throw Error('Each row needs a name and valid category, condition and inventory section.');return x;});el('h3',payload.length+' records ready for review',preview);for(const x of payload){const card=el('details','',preview);el('summary',[x.item,x.category,x.asset_number,x.serial_number].filter(Boolean).join(' · '),card);for(const [k,v] of Object.entries(x))el('p',k+': '+(v??''),card);}const save=button('Import '+payload.length+' new assets',preview,async()=>{if(!confirm('Add these records? Existing inventory will not be overwritten.'))return;save.disabled=true;try{const n=await query(db.rpc('rj_electronics_save',{d,e:null,items:payload}));await loadElectronics();notice(n+' assets imported.');}finally{save.disabled=false;}});});});button('Close import',f,()=>host.replaceChildren());f.scrollIntoView({block:'start'});}
 
 // Attendance scanner: native decoder where available, pinned JS decoder on iOS.
-async function openAttendanceScanner(){
+// Test QR links are intentionally separate from all attendance routes.
+function rj528dTestToken(raw,hostname){
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ let url;try{url=new URL(raw.trim());}catch{throw Error('Scan or paste a ReadyJake station test QR link.');}
+ if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!['readyjake.com','www.readyjake.com','readyjake.readyjakeapp.workers.dev',hostname].includes(url.hostname)||!url.pathname.endsWith('/station-test.html')||url.search)throw Error('Not a station test QR. Real attendance codes must use the attendance scanner.');
+ const params=new URLSearchParams(url.hash.slice(1)),tokens=params.getAll('test');
+ if(tokens.length!==1||Array.from(params.keys()).length!==1||!uuid.test(tokens[0]))throw Error('Invalid station test code.');
+ return tokens[0];
+}
+async function openAttendanceScanner(testDepartment=null){
+ const testMode=typeof testDepartment==='string'&&testDepartment!=='';
  if(!user||!profile)throw Error('Sign in and complete your profile first');
+ if(testMode&&current!==testDepartment)throw Error('Select the department again.');
  if(document.getElementById('rjScanner'))return;
- const dlg=document.createElement('dialog');dlg.id='rjScanner';document.body.append(dlg);el('h2','Scan ReadyJake QR Code',dlg);const status=el('p','Camera is optional. You can paste a check-in link below.',dlg);status.setAttribute('role','status');
+ const actor=user.id;
+ const valid=()=>!rj520Leaving&&user?.id===actor&&(!testMode||current===testDepartment);
+ const dlg=document.createElement('dialog');dlg.id='rjScanner';document.body.append(dlg);el('h2',testMode?'Scan station test QR':'Scan ReadyJake QR Code',dlg);if(testMode)el('p','TEST ONLY · No attendance will be recorded.',dlg).className='rj528d-test-note';const status=el('p',testMode?'Point the rear camera at the station test QR, or paste its link.':'Camera is optional. You can paste a check-in link below.',dlg);status.setAttribute('role','status');
  const video=el('video','',dlg);video.playsInline=true;video.muted=true;video.autoplay=true;video.hidden=true;
- const canvas=document.createElement('canvas');let stream=null,frame=0,closed=false,running=false,detector=null,decode=null;
+ const canvas=document.createElement('canvas');let stream=null,frame=0,closed=false,running=false,detector=null,decode=null,checking=false;
  const stop=()=>{running=false;cancelAnimationFrame(frame);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true};
- const close=()=>{closed=true;stop();dlg.close();dlg.remove()};dlg.addEventListener('cancel',e=>{e.preventDefault();close()});
+ const close=()=>{if(closed)return;closed=true;stop();if(dlg.open)dlg.close();dlg.remove()};dlg.addEventListener('cancel',e=>{e.preventDefault();close()});dlg.addEventListener('close',close);
+ const setStatus=(message,state='')=>{if(!closed&&valid()){status.textContent=message;status.dataset.state=state;}};
+ async function verifyTest(raw){
+  const token=rj528dTestToken(raw,location.hostname);
+  if(checking||closed||!valid())return;
+  checking=true;stop();start.disabled=submit.disabled=true;setStatus('Test QR detected. Verifying…');
+  try{
+   const ok=await rj520Timed(signal=>query(rj520Signal(db.rpc('rj528c_station_test_check',{t:token}),signal)),12000);
+   if(ok===true)setStatus('✓ Station QR test successful. No attendance recorded.','ok');
+   else if(ok===false)setStatus('Test expired, stopped or unrecognized. Push a fresh test QR. No attendance recorded.','error');
+   else setStatus('Unexpected verification response. Retry the test. No attendance recorded.','error');
+  }catch{setStatus('QR read, but verification unavailable. Check your connection and retry. No attendance recorded.','error');}
+  finally{checking=false;if(!closed&&valid())start.disabled=submit.disabled=false;}
+ }
  const keys=['training_checkin','calendar_checkin','checkin','call_checkin'];const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
- const route=async(raw,kind)=>{let key=kind,token=raw.trim();if(!uuid.test(token)){let url;try{url=new URL(token)}catch{throw Error('Use a ReadyJake attendance link or UUID code')}if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!['readyjake.com','www.readyjake.com','readyjake.readyjakeapp.workers.dev',location.hostname].includes(url.hostname))throw Error('Not a ReadyJake link');const found=keys.filter(k=>url.searchParams.has(k));if(found.length!==1)throw Error('Not a recognized attendance code');key=found[0];token=url.searchParams.get(key)}if(!keys.includes(key)||!uuid.test(token))throw Error('Invalid attendance code');close();const url=new URL(location.href);for(const k of keys)url.searchParams.delete(k);url.searchParams.set(key,token);history.replaceState(null,'',url);if(key==='call_checkin')await offerCallQR();else await offerCheckin();document.getElementById(key==='call_checkin'?'callOffer':'qrOffer')?.scrollIntoView({block:'start'});};
- const kind=maintenanceSelect(dlg,'Code type (for manual UUID entry)',[['training_checkin','Training'],['calendar_checkin','Calendar event'],['checkin','Meeting / work session'],['call_checkin','Emergency call']],'training_checkin');const input=personnelField(dlg,'Paste attendance link or code');input.maxLength=2048;
- button('Open attendance code',dlg,async()=>{try{await route(input.value,kind.value)}catch(e){status.textContent=e.message;throw e}});
- const start=button('Start rear camera',dlg,async()=>{if(running)return;start.disabled=true;try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Use HTTPS or paste a link.');status.textContent='Starting camera…';const got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(closed){got.getTracks().forEach(t=>t.stop());return}stream=got;video.srcObject=stream;video.hidden=false;await video.play();if(closed)return;
- if('BarcodeDetector' in window){try{if((await BarcodeDetector.getSupportedFormats()).includes('qr_code'))detector=new BarcodeDetector({formats:['qr_code']})}catch{}}if(!detector){const lib=await import('https://esm.sh/jsqr@1.4.0');decode=lib.default;if(typeof decode!=='function')throw Error('QR decoder unavailable')};if(closed)return;running=true;status.textContent='Point the camera at a ReadyJake QR code.';let last=0;const scan=async ts=>{if(!running||closed)return;if(ts-last>180&&video.readyState>=2){last=ts;try{let raw;if(detector){raw=(await detector.detect(video))[0]?.rawValue}else{const scale=Math.min(1,800/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,0,0,canvas.width,canvas.height);const im=ctx.getImageData(0,0,canvas.width,canvas.height);raw=decode(im.data,im.width,im.height,{inversionAttempts:'attemptBoth'})?.data}if(raw){try{await route(raw,null);return}catch(e){status.textContent=e.message||String(e);if(closed){notice(status.textContent);return}}}}catch(e){stop();status.textContent='Scanner error: '+(e.message||e);start.disabled=false;return}}if(running&&!closed)frame=requestAnimationFrame(scan)};frame=requestAnimationFrame(scan);
- }catch(e){stop();status.textContent='Camera or decoder unavailable: '+(e.message||e)+'. Paste a link or code instead.'}finally{start.disabled=false}});
- button('Close scanner',dlg,close);dlg.showModal();
+ const route=async(raw,kind)=>{if(!valid())throw Error('Scanner session is no longer active');if(testMode)return verifyTest(raw);let key=kind,token=raw.trim();if(!uuid.test(token)){let url;try{url=new URL(token)}catch{throw Error('Use a ReadyJake attendance link or UUID code')}if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!['readyjake.com','www.readyjake.com','readyjake.readyjakeapp.workers.dev',location.hostname].includes(url.hostname))throw Error('Not a ReadyJake link');if(url.pathname.endsWith('/station-test.html'))throw Error('Station test QR — use Scan test QR beside Push test QR in Station displays.');const found=keys.filter(k=>url.searchParams.has(k));if(found.length!==1)throw Error('Not a recognized attendance code');key=found[0];token=url.searchParams.get(key)}if(!keys.includes(key)||!uuid.test(token))throw Error('Invalid attendance code');close();const url=new URL(location.href);for(const k of keys)url.searchParams.delete(k);url.searchParams.set(key,token);history.replaceState(null,'',url);if(key==='call_checkin')await offerCallQR();else await offerCheckin();document.getElementById(key==='call_checkin'?'callOffer':'qrOffer')?.scrollIntoView({block:'start'});};
+ const kind=testMode?null:maintenanceSelect(dlg,'Code type (for manual UUID entry)',[['training_checkin','Training'],['calendar_checkin','Calendar event'],['checkin','Meeting / work session'],['call_checkin','Emergency call']],'training_checkin');const input=personnelField(dlg,testMode?'Paste station test link':'Paste attendance link or code');input.maxLength=2048;
+ const submit=button(testMode?'Verify test link':'Open attendance code',dlg,async()=>{try{await route(input.value,kind?.value)}catch(e){setStatus(e.message,'error');if(!testMode)throw e}});
+ const start=button('Start rear camera',dlg,async()=>{if(running||checking||closed||!valid())return;start.disabled=true;if(testMode)submit.disabled=true;try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Use HTTPS or paste a link.');setStatus('Starting camera…');const got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(closed||!valid()){got.getTracks().forEach(t=>t.stop());return}stream=got;video.srcObject=stream;video.hidden=false;await video.play();if(closed||!valid()){stop();return;}
+ if('BarcodeDetector' in window){try{if((await BarcodeDetector.getSupportedFormats()).includes('qr_code'))detector=new BarcodeDetector({formats:['qr_code']})}catch{}}if(!detector){const lib=await import('https://esm.sh/jsqr@1.4.0');decode=lib.default;if(typeof decode!=='function')throw Error('QR decoder unavailable')};if(closed||!valid()){stop();return;}running=true;setStatus(testMode?'Point the camera at the station TEST ONLY QR.':'Point the camera at a ReadyJake QR code.');let last=0;const scan=async ts=>{if(!running||closed)return;if(!valid()){close();return;}if(ts-last>180&&video.readyState>=2){last=ts;try{let raw;if(detector){raw=(await detector.detect(video))[0]?.rawValue}else{const scale=Math.min(1,800/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,0,0,canvas.width,canvas.height);const im=ctx.getImageData(0,0,canvas.width,canvas.height);raw=decode(im.data,im.width,im.height,{inversionAttempts:'attemptBoth'})?.data}if(raw){try{await route(raw,null);return}catch(e){setStatus(e.message||String(e),'error');if(closed){notice(status.textContent);return}}}}catch(e){stop();setStatus('Scanner error: '+(e.message||e),'error');start.disabled=false;return}}if(running&&!closed)frame=requestAnimationFrame(scan)};frame=requestAnimationFrame(scan);
+ }catch(e){stop();setStatus('Camera or decoder unavailable: '+(e.message||e)+'. Paste a link instead.','error')}finally{start.disabled=false;if(testMode&&!checking)submit.disabled=false}});
+ button('Close scanner',dlg,close);dlg.showModal();if(testMode)start.click();
 }
 
 

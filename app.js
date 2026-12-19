@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528f'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528g'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528f. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528g. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8f · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8g · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -343,7 +343,7 @@ async function rj522Open(){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8f. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8g. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -359,7 +359,7 @@ async function rj522Open(){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8f',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8g',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -1314,20 +1314,80 @@ async function drawCallQR(t,host){const lib=await import('https://esm.sh/qrcode@
 async function callQR(c,host){const t=await query(db.rpc('rj_call_open',{c:c.id}));host.querySelector('.call-qr')?.remove();const box=el('section','',host);box.className='call-qr';el('p','Scan to submit participation. A standalone code can be valid for up to 24 hours; station publication uses the department’s shorter window.',box);await drawCallQR(t,box)}
 async function callSubmission(c,host,t=null){host.querySelector('.call-submission')?.remove();const f=el('section','',host);f.className='call-submission';el('h3',c.incident_number+' · '+c.kind,f);const existing=(await query(db.from('rj_call_submissions').select('*').eq('call_id',c.id).eq('user_id',user.id)))[0];if(existing)el('p','Submission status: '+existing.status,f);const a=maintenanceSelect(f,'Participation',['Scene','Station','Standby','Other'].map(x=>[x,x]),existing?.assignment||'Scene');const m=personnelField(f,'Response minutes (optional)',String(existing?.minutes??callDuration(c)),'number');m.min='0';m.max='10080';m.step='1';button('Submit for officer review',f,async()=>{const minutes=m.value===''?null:Number(m.value);if(minutes!==null&&(!Number.isInteger(minutes)||minutes<0||minutes>10080))throw Error('Invalid response minutes');await query(db.rpc('rj_call_submit',{c:c.id,a:a.value,m:minutes,t}));if(t){const url=new URL(location.href);url.searchParams.delete('call_checkin');history.replaceState(null,'',url);host.remove()}else {f.remove();if(host.closest('dialog.rj-incident-window'))rjCloseIncidentWindow();}if(page==='calls')await loadCalls();notice('Participation submitted for review')});button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove())}
 async function offerCallQR(){const t=new URL(location.href).searchParams.get('call_checkin');if(!t||!profile)return;const c=await query(db.rpc('rj_call_lookup',{t}));if(!c){notice('Attendance QR expired or unavailable for your membership');return}document.getElementById('callOffer')?.remove();const host=el('section','',$('app'));host.id='callOffer';$('app').prepend(host);await callSubmission(c,host,t)}
+// Both admin and communications edit the same server-backed station notice.
+async function rj528gStationAnnouncement(d,host){
+ const actor=user?.id, panel=el('section','',host);panel.className='rj528g-station-notice';
+ const valid=()=>panel.isConnected&&!rj520Leaving&&current===d&&user?.id===actor;
+ el('h3','Station announcement',panel);
+ el('p','Visible to anyone viewing a registered station display. Do not include confidential information.',panel).className='muted';
+ const displayCount=el('p','Loading station displays…',panel);
+ el('strong','Currently published',panel);
+ const published=el('div','Loading announcement…',panel);published.className='rj528g-published-notice';published.setAttribute('aria-live','polite');
+ const board=maintenanceNotes(panel,'Edit station announcement','');board.maxLength=1000;board.rows=5;
+ const status=el('p','',panel);status.setAttribute('role','status');
+ const actions=el('div','',panel);let rows=[],baseline='',loaded=false,busy=false;
+ const publish=button('Publish to all station displays',actions,()=>write(false));
+ const clearButton=button('Clear station announcement',actions,()=>write(true));
+ const refresh=button('Refresh current announcement',actions,()=>load(false,''));
+ function controls(){board.disabled=busy||!loaded||!rows.length;publish.disabled=clearButton.disabled=busy||!loaded||!rows.length;refresh.disabled=busy;}
+ function paint(next,forceDraft){
+  rows=Array.isArray(next)?next:[];loaded=true;
+  const dirty=board.value!==baseline;
+  const texts=[...new Set(rows.map(r=>String(r.board_notice??'')))];
+  const common=texts.length===1?texts[0]:'';
+  displayCount.textContent=rows.length+' active station display'+(rows.length===1?'':'s');
+  published.replaceChildren();
+  if(!rows.length)published.textContent='No active station displays. Register a display first.';
+  else if(texts.length===1)published.textContent=common||'No announcement currently published.';
+  else{
+   el('p','Displays currently have different announcements. Publishing will replace them all.',published);
+   for(const row of rows){const line=el('div','',published);el('strong',row.label||row.display_name||'Station display',line);el('p',String(row.board_notice??'')||'No announcement',line);}
+  }
+  if(forceDraft||!dirty){board.value=common;baseline=common;}
+  return dirty&&!forceDraft;
+ }
+ async function read(forceDraft,successText){
+  try{
+   const next=await query(db.rpc('rj_station_message_status',{d}));
+   if(!valid())return;
+   const retained=paint(next,forceDraft);
+   status.textContent=successText||(retained?'Current announcement refreshed. Your unsaved draft was retained.':'Current announcement loaded.');
+  }catch(e){
+   if(!valid())return;
+   loaded=false;published.textContent='Unable to load the current announcement.';displayCount.textContent='Station display status unavailable.';
+   status.textContent=(successText?successText+' ':'')+'Refresh to verify the published announcement: '+(e.message||String(e));
+  }
+ }
+ async function load(forceDraft,successText){
+  if(busy||!valid())return;
+  busy=true;controls();try{await read(forceDraft,successText);}finally{busy=false;if(valid())controls();}
+ }
+ async function write(clearing){
+  if(!valid()||busy||!loaded||!rows.length)return;
+  const text=clearing?'':board.value.trim();
+  if(!clearing&&!text){status.textContent='Enter an announcement or use Clear station announcement.';return;}
+  if(!confirm(clearing?'Clear the announcement from every station display?':'Publish this announcement to every station display?'))return;
+  busy=true;controls();
+  try{
+   await query(db.rpc('rj_station_notice',{d,n:text}));
+   if(!valid())return;
+   // A successful write is shared by every screen. Re-read the authoritative value.
+   board.value=text;baseline=text;
+   await read(true,clearing?'Station announcement cleared.':'Announcement published. Displays refresh approximately every 10 seconds.');
+  }catch(e){if(valid())status.textContent='Announcement was not updated: '+(e.message||String(e));}
+  finally{busy=false;if(valid())controls();}
+ }
+ controls();await load(true,'');return panel;
+}
 async function openStationMessaging(){
  const d=current;if(!can(d,'station'))throw Error('Station operations permission required');
  const mod=await query(db.from('modules').select('enabled').eq('department_id',d).eq('module','calls').maybeSingle());if(current!==d)return;if(!mod?.enabled)throw Error('Enable Emergency Call Attendance to use station messaging.');
- page='stationMessage';view();window.scrollTo(0,0);const host=clear('stationMessageBody');el('p','Publish an announcement to every registered display in this department. This is separate from private member messages. Do not include confidential information.',host);
- const rows=await query(db.rpc('rj_station_message_status',{d}));if(current!==d||page!=='stationMessage')return;
- el('p',rows.length+' active station display'+(rows.length===1?'':'s'),host);
- const distinct=[...new Set(rows.map(r=>r.board_notice||''))];const board=maintenanceNotes(host,'Station announcement',distinct.length===1?distinct[0]:'');board.maxLength=1000;board.rows=5;if(distinct.length>1)el('p','Displays currently have different announcements. Publishing will replace them all.',host);
- const status=el('p','',host);status.setAttribute('role','status');
- const publish=button('Publish to all station displays',host,async()=>{if(current!==d||page!=='stationMessage')return;if(!rows.length)throw Error('Register a station display first.');const text=board.value.trim();if(!text)throw Error('Enter an announcement or use Clear announcement.');if(!confirm('Publish this announcement to every station display?'))return;publish.disabled=true;clearButton.disabled=true;try{await query(db.rpc('rj_station_notice',{d,n:text}));status.textContent='Announcement published. Displays refresh approximately every 10 seconds.';}finally{publish.disabled=false;clearButton.disabled=false;}});
- const clearButton=button('Clear announcement from all displays',host,async()=>{if(current!==d||page!=='stationMessage')return;if(!confirm('Clear the announcement from every station display?'))return;publish.disabled=true;clearButton.disabled=true;try{await query(db.rpc('rj_station_notice',{d,n:''}));board.value='';status.textContent='Station announcement cleared.';}finally{publish.disabled=false;clearButton.disabled=false;}});publish.disabled=!rows.length;clearButton.disabled=!rows.length;
+ page='stationMessage';view();window.scrollTo(0,0);const host=clear('stationMessageBody');el('p','Publish an announcement to every registered display in this department. This is separate from private member messages.',host);
+ await rj528gStationAnnouncement(d,host);if(current!==d||page!=='stationMessage')return;
  if(members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))button('Manage station displays',host,async()=>{if(current!==d)return;page='admin';await dashboard();if(current!==d||page!=='admin')return;rjRevealSection($('stationControls'));await stationAdmin(d,$('stationControls'));$('stationControls').scrollIntoView({block:'start'});});
  button('Back to dashboard',host,async()=>{page='home';await dashboard();window.scrollTo(0,0);});
 }
-async function stationAdmin(d,root){root.querySelector('.station-admin')?.remove();const f=el('section','',root);f.className='station-admin';el('h3','Station displays',f);el('p','Open the private display link on a dedicated station browser. Anyone holding it can view the station information and published attendance QR until revoked. Do not share publicly. No officer login is needed.',f);const duration=personnelField(f,'Incident QR display duration (minutes)',String(await query(db.rpc('rj_station_qr_duration',{d,m:null}))),'number');duration.min='15';duration.max='240';duration.step='1';button('Save QR duration',f,async()=>{const m=Number(duration.value);if(!Number.isInteger(m)||m<15||m>240)throw Error('Choose 15–240 minutes');await query(db.rpc('rj_station_qr_duration',{d,m}));notice('QR duration saved for future publications');});el('p','Each incident has its own countdown. Default 60 minutes; changes apply when a QR is published or reopened.',f).className='muted';await eventAutoSettings(d,f);const board=maintenanceNotes(f,'Station-wide announcement (visible to anyone viewing the display)');button('Publish station announcement',f,async()=>{if(!confirm('Publish this text to all station displays?'))return;await query(db.rpc('rj_station_notice',{d,n:board.value}));notice('Station announcement published')});button('Clear station announcement',f,async()=>{await query(db.rpc('rj_station_notice',{d,n:''}));notice('Station announcement cleared')});const n=personnelField(f,'Display name','Main station');button('Register display',f,async()=>{await query(db.rpc('rj_station_create',{d,n:n.value}));await stationAdmin(d,root)});const rows=await query(db.from('rj_station_displays').select('*').eq('department_id',d).eq('revoked',false));for(const r of rows){const l=el('div',r.label,f);const u=location.origin+location.pathname+'#station='+r.secret;const a=el('a','Open display',l);a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.style.color='#f0d39a';button('Copy private link',l,async()=>{await navigator.clipboard.writeText(u);notice('Display link copied')});button('Revoke',l,async()=>{if(!confirm('Revoke this display?'))return;await query(db.rpc('rj_station_revoke',{s:r.id}));await stationAdmin(d,root)})}await rj528cTestControls(d,f,rows.length);button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove())}
+async function stationAdmin(d,root){root.querySelector('.station-admin')?.remove();const f=el('section','',root);f.className='station-admin';el('h3','Station displays',f);el('p','Open the private display link on a dedicated station browser. Anyone holding it can view the station information and published attendance QR until revoked. Do not share publicly. No officer login is needed.',f);const duration=personnelField(f,'Incident QR display duration (minutes)',String(await query(db.rpc('rj_station_qr_duration',{d,m:null}))),'number');duration.min='15';duration.max='240';duration.step='1';button('Save QR duration',f,async()=>{const m=Number(duration.value);if(!Number.isInteger(m)||m<15||m>240)throw Error('Choose 15–240 minutes');await query(db.rpc('rj_station_qr_duration',{d,m}));notice('QR duration saved for future publications');});el('p','Each incident has its own countdown. Default 60 minutes; changes apply when a QR is published or reopened.',f).className='muted';await eventAutoSettings(d,f);await rj528gStationAnnouncement(d,f);if(current!==d||!f.isConnected)return;const n=personnelField(f,'Display name','Main station');button('Register display',f,async()=>{await query(db.rpc('rj_station_create',{d,n:n.value}));await stationAdmin(d,root)});const rows=await query(db.from('rj_station_displays').select('*').eq('department_id',d).eq('revoked',false));for(const r of rows){const l=el('div',r.label,f);const u=location.origin+location.pathname+'#station='+r.secret;const a=el('a','Open display',l);a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.style.color='#f0d39a';button('Copy private link',l,async()=>{await navigator.clipboard.writeText(u);notice('Display link copied')});button('Revoke',l,async()=>{if(!confirm('Revoke this display?'))return;await query(db.rpc('rj_station_revoke',{s:r.id}));await stationAdmin(d,root)})}await rj528cTestControls(d,f,rows.length);button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove())}
 async function rj528cTestControls(d,root,count){
  const box=el('section','',root);box.className='rj528c-test-controls';
  el('h3','Station QR test',box);

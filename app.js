@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528j'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528k'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528j. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528k. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8j · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8k · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -239,7 +239,7 @@ async function rj521Open(d){
  el('h2','Department data exports',dlg);el('p',dept?.name||'Active department',dlg);
  el('p','Download spreadsheet-ready CSV files or a combined ZIP for your department records. Store downloads securely. These are record exports—not a complete database backup or restore package.',dlg);
  const body=el('div','',dlg),status=el('p','Checking available exports…',dlg);status.setAttribute('role','status');
- button('Close exports',dlg,close);dlg.showModal();
+ button('Close exports',dlg,close);rj528kModalSupport(dlg,'reporting');dlg.showModal();
  let catalog;
  try{catalog=await query(db.rpc('rj521_catalog',{d}));}catch(e){status.textContent='Exports unavailable: '+e.message;return;}
  if(!valid())return;
@@ -303,7 +303,7 @@ function rj522Select(parent,label,group,value){
  node.value=value;return node;
 }
 function rj522Area(p){
- const map={profile:'account',admin:'account',founder:'account',training:'calendar',records:'training',qualificationReview:'training',personnel:'personnel',memberProfile:'personnel',inventory:'inventory',electronics:'inventory',apparatus:'apparatus',inspections:'apparatus',maintenance:'apparatus',calls:'incidents',analytics:'reporting',burnPermits:'incidents',communications:'communications',network:'communications',reports:'reporting',imports:'account',stationMessage:'station'};
+ const map={profile:'account',admin:'account',founder:'account',training:'calendar',attendance:'calendar',records:'training',qualificationReview:'training',personnel:'personnel',memberProfile:'personnel',inventory:'inventory',electronics:'inventory',apparatus:'apparatus',inspections:'apparatus',maintenance:'apparatus',calls:'incidents',analytics:'reporting',burnPermits:'incidents',communications:'communications',network:'communications',reports:'reporting',treasurer:'reporting',documents:'reporting',minutes:'reporting',imports:'account',stationMessage:'station',readiness:'apparatus',command:'apparatus'};
  return map[p]||'other';
 }
 function rj522Id(){return crypto.randomUUID();}
@@ -317,17 +317,28 @@ function rj522Summary(parent,r){
  el('p',rj522Text('area',r.area)+' · '+rj522Text('device',r.device)+' · '+r.release,parent).className='muted';
  el('p',(r.department_label||'No department selected')+' · '+new Date(r.created_at).toLocaleString(),parent).className='muted';
 }
-async function rj522Open(){
- if(!user||rj520Leaving||$('rj522Dialog'))return;
- const actor=user.id,active=current&&members.some(m=>m.department_id===current&&rj520Active(m,depts))?current:null,area=rj522Area(page);
+// Single authenticated support surface; nested dialogs preserve the originating workflow.
+function rj528kModalSupport(dialog,area,beforeOpen=null,container=null){
+ if(!user||rj520Leaving||$('app').hidden||dialog.id==='rj522Dialog'||dialog.id==='recoveryDialog'||dialog.dataset.clinical==='true'||dialog.querySelector('[data-rj528k-support]'))return;
+ const actor=user.id,dept=current;
+ const row=container||el('div','',dialog);if(!container){row.className='rj528k-modal-support';dialog.prepend(row);}
+ const b=button(container?'Support':'Support / bug report',row,async()=>{
+  if(!dialog.open||dialog.dataset.clinical==='true'||user?.id!==actor||current!==dept||rj520Leaving)return;
+  beforeOpen?.();await rj522Open(area);
+ });
+ b.dataset.rj528kSupport='true';b.className='rj528k-modal-support-button';b.setAttribute('aria-label','Support / report a bug');b.title='Support / report a bug';
+}
+async function rj522Open(areaOverride=null){
+ if(!user||rj520Leaving||$('app').hidden||$('rj522Dialog'))return;
+ const actor=user.id,active=current&&members.some(m=>m.department_id===current&&rj520Active(m,depts))?current:null,area=Object.prototype.hasOwnProperty.call(rj522Labels.area,areaOverride)?areaOverride:rj522Area(page);
  const dlg=document.createElement('dialog');dlg.id='rj522Dialog';document.body.append(dlg);
  let closed=false,sending=false,requestId=null,historySeq=0;
  const valid=()=>!closed&&!rj520Leaving&&dlg.open&&user?.id===actor&&current===activeAtOpen;
  const activeAtOpen=current;
  const close=()=>{if(closed)return;closed=true;historySeq++;window.removeEventListener('pagehide',close);if(dlg.open)dlg.close();dlg.remove();};
  dlg.addEventListener('cancel',e=>{e.preventDefault();close()});dlg.addEventListener('close',close);window.addEventListener('pagehide',close,{once:true});
- el('h2','ReadyJake beta feedback',dlg);
- el('p','Report a problem or recommend an improvement directly to the ReadyJake founder.',dlg);
+ el('h2','ReadyJake support & bug reports',dlg);
+ el('p','Report a problem, ask a question or recommend an improvement directly to the ReadyJake founder.',dlg);const guide=el('a','Open the How-to guide',dlg);guide.href='./how-to.html#help';guide.target='_blank';guide.rel='noopener noreferrer';guide.className='rj528k-support-guide';
  el('p','Not for emergency dispatch. Do not include patient information, passwords, addresses, private member records, or confidential incident details.',dlg).className='rj522-warning';
  const tabs=el('div','',dlg);tabs.className='rj522-tabs';
  const compose=el('div','',dlg),history=el('div','',dlg);history.hidden=true;
@@ -343,7 +354,7 @@ async function rj522Open(){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8j. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8k. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -359,7 +370,7 @@ async function rj522Open(){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8j',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8k',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -570,7 +581,7 @@ async function rj523Open(d){
  el('h2','Beta II pilot checklist',dlg);
  el('p',depts.find(x=>x.id===d)?.name||'Department',dlg);
  el('p','Complete these checks with a registered administrator and at least one ordinary registered member. This tracks your testing progress; it is not operational certification and does not change app access.',dlg);
- const host=el('div','',dlg);button('Close checklist',dlg,close);dlg.showModal();
+ const host=el('div','',dlg);button('Close checklist',dlg,close);rj528kModalSupport(dlg,'account');dlg.showModal();
  await load();
  async function load(){
   const request=++seq;host.replaceChildren();el('p','Checking department readiness…',host);
@@ -714,7 +725,7 @@ async function session(){
 }
 
 if(!cfg?.url?.startsWith('https://')||!cfg?.key||cfg.key.startsWith('YOUR_'))notice('Setup required: edit config.js with your Supabase project URL and public key.');else{db=createClient(cfg.url,cfg.key);db.auth.onAuthStateChange((event,newSession)=>{if(location.hash.startsWith('#station='))return;if(event==='SIGNED_OUT'&&user){rj520Reload();return;}if(event==='SIGNED_IN'&&user&&newSession?.user?.id!==user.id){rj520Reload();return;}if(event==='SIGNED_OUT'||event==='USER_UPDATED'||event==='PASSWORD_RECOVERY'){rj519Reset();rjCloseClinicalWindow();$('importsBody')?.replaceChildren();document.querySelector('#rj515PrintCopy')?.remove();document.body.classList.remove('rj515-print');}if(event==='PASSWORD_RECOVERY'){recoveryPending=true;$('app').hidden=true;$('rj522Footer').hidden=true;$('recoveryDialog').showModal();}});if(location.hash.startsWith('#station=')){void stationMode();}else{$('showRegister').onclick=()=>{$('loginPanel').hidden=true;$('registerPanel').hidden=false;$('registerEmail').value=$('email').value;notice('')};if(new URLSearchParams(location.search).get('register')==='1'&&!location.hash)$('showRegister').click();$('backLogin').onclick=()=>{$('registerPanel').hidden=true;$('loginPanel').hidden=false;notice('')};$('signInForm').onsubmit=e=>{e.preventDefault();void wrap(async()=>{await query(db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}));$('password').value='';await session()})(e)};$('registerForm').onsubmit=e=>{e.preventDefault();void wrap(async()=>{const name=$('registerName').value.trim(),email=$('registerEmail').value.trim(),password=$('registerPassword').value;if(!name||password.length<8||password!==$('registerConfirm').value)throw Error('Enter your name and matching passwords of at least 8 characters.');$('signup').disabled=true;try{await query(db.auth.signUp({email,password,options:{data:rj523SignupData(name),emailRedirectTo:location.origin+location.pathname}}));$('registerPassword').value='';$('registerConfirm').value='';await session();if(!user){$('registrationResult').textContent='Check your email (including spam) for a confirmation link. Once confirmed, return to sign in.';$('email').value=email;}}finally{$('signup').disabled=false}})(e)};$('logout').onclick=wrap(async()=>{await disablePushBeforeSignOut();await query(db.auth.signOut());rj520Reload()});$('saveName').onclick=wrap(async()=>{await query(db.from('profiles').upsert({id:user.id,display_name:$('name').value.trim()}));await refresh()});$('active').onchange=wrap(async()=>{rj520Switch($('active').value||null)});$('addRank').onclick=wrap(async()=>{let name=$('newRank').value.trim();if(!name)throw Error('Enter a rank');let rows=await query(db.from('ranks').select('sort_order').eq('department_id',current).order('sort_order',{ascending:false}).limit(1));await query(db.from('ranks').insert({department_id:current,name,sort_order:(rows[0]?.sort_order||0)+1}));$('newRank').value='';await dashboard()});$('addType').onclick=wrap(async()=>{let name=$('newType').value.trim();if(!name)throw Error('Enter a certification type');await query(db.from('cert_types').insert({department_id:current,name}));$('newType').value='';await dashboard()});for(let [id,p] of [['goHome','home'],['goProfile','profile'],['goAdmin','admin'],['goFounder','founder']])$(id).onclick=wrap(async()=>{page=p;view();window.scrollTo(0,0);if(p==='founder')await loadApplications();if(p==='admin')await dashboard();void refreshApprovalCounts();if(p==='profile'){void updatePushUI();await personalTraining()}});$('activeTop').onchange=wrap(async()=>{rj520Switch($('activeTop').value||null)});$('apply').onclick=wrap(async()=>{if(!profile)throw Error('Save your profile first');let state=$('applyState').value.trim().toUpperCase();if(!/^[A-Z]{2}$/.test(state))throw Error('Enter a two-letter state code');await query(db.from('department_applications').insert({name:$('applyName').value.trim(),state,district:$('applyDistrict').value.trim()||null,agency_type:$('applyType').value}));$('applyName').value='';await loadApplications();void refreshApprovalCounts();notice('Application submitted for verification.')});wrap(session)()}}
-$('rj522Footer').onclick=wrap(rj522Open);$('rj522Profile').onclick=wrap(rj522Open);
+for(const id of ['rj528kSupport','rj522Footer','rj522Profile'])$(id).onclick=wrap(()=>rj522Open());
 if('serviceWorker' in navigator&&!location.hash.startsWith('#station='))navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(console.warn);
 
 function durationText(n){const h=Math.floor(n/60),m=n%60;return [h?`${h} hr`: '',m?`${m} min`: ''].filter(Boolean).join(' ')||'0 min'}
@@ -1041,7 +1052,7 @@ async function openEquipmentLookup({title,rows=[],onFound,onCode}){
  if(closed||generation!==cameraGeneration)return;running=true;status.textContent='Center the entire barcode in the frame, including its blank margins. Hold steady.';let last=0;
  const scan=async ts=>{if(!running||closed)return;if(ts-last>250&&video.readyState>=2&&video.videoWidth){last=ts;try{const crop=rj520aScanCrop(video.videoWidth,video.videoHeight,video.clientWidth,video.clientHeight,wide);const scale=Math.min(1,1600/Math.max(crop.w,crop.h));canvas.width=Math.max(1,Math.round(crop.w*scale));canvas.height=Math.max(1,Math.round(crop.h*scale));const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,crop.x,crop.y,crop.w,crop.h,0,0,canvas.width,canvas.height);const im=ctx.getImageData(0,0,canvas.width,canvas.height);const gray=new Uint8ClampedArray(im.width*im.height);for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(im.data[j]+2*im.data[j+1]+im.data[j+2])>>2;const bitmap=new zxing.BinaryBitmap(new zxing.HybridBinarizer(new zxing.RGBLuminanceSource(gray,im.width,im.height)));let raw;try{raw=reader.decodeWithState(bitmap).getText()}catch(e){if(!(e instanceof zxing.NotFoundException||e instanceof zxing.ChecksumException||e instanceof zxing.FormatException))throw e}if(raw){try{await route(raw)}catch(e){status.textContent=e.message||String(e)}return}}catch(e){stop();status.textContent='Scanner error: '+(e.message||e);return}}if(running&&!closed)frame=requestAnimationFrame(scan)};frame=requestAnimationFrame(scan);
  }catch(e){if(!closed&&generation===cameraGeneration){stop();status.textContent='Camera or decoder unavailable: '+(e.message||e)+'. Type the label number instead.'}}finally{starting=false;start.disabled=false}});
- button('Close scanner',dlg,close);dlg.showModal();
+ button('Close scanner',dlg,close);rj528kModalSupport(dlg,'inventory',suspend);dlg.showModal();
 }
 
 let inventorySection='all', inventoryDepartment=null;
@@ -1470,10 +1481,11 @@ async function stationMode(){
 async function publishStationEvent(d,k,e){await query(db.rpc('rj_station_event',{d,k,e}));notice('Attendance QR published to station displays')}
 
 
-for(const b of document.querySelectorAll('.install-help'))b.addEventListener('click',()=>document.getElementById('installGuide').showModal());
+for(const b of document.querySelectorAll('.install-help'))b.addEventListener('click',()=>rj528kOpenInfoDialog('installGuide'));
 
 $('goCalendar').onclick=wrap(async()=>{if($('goCalendar').hidden||!current)return;page='training';view();window.scrollTo(0,0);await loadTraining()});
-$('openLegal').onclick=()=> $('legalDialog').showModal();
+function rj528kOpenInfoDialog(id){const dlg=$(id);dlg.querySelector('.rj528k-modal-support')?.remove();rj528kModalSupport(dlg,'account');dlg.showModal();}
+$('openLegal').onclick=()=>rj528kOpenInfoDialog('legalDialog');
 
 // Guided onboarding uses current database records; no writes or forced reset.
 function setupJump(id){const n=$(id);if(n){rjRevealSection(n);}if(n)n.scrollIntoView({behavior:'smooth',block:'center'});}
@@ -1495,7 +1507,7 @@ function renderMemberSetup(){
   button('Request membership',root,async()=>{if(!select.value||!depts.some(d=>d.id===select.value&&d.verified&&!d.archived_at))throw Error('Choose a verified department');await query(db.rpc('request_membership',{d:select.value}));await refresh();});
   button('Department not listed? Register a department',root,()=>setupJump('applyName'));
  }else{el('h3','Request submitted',root);for(const m of members.filter(x=>x.status==='pending'))el('p',(depts.find(d=>d.id===m.department_id)?.name||'Department')+' · Awaiting approval',root);el('p','Your department administrator must approve your request before you can access its dashboard.',root);button('Check approval status',root,async()=>{await refresh();if(current){page='home';await dashboard();}});}
- button('Install on your phone (optional)',root,()=>$('installGuide').showModal());
+ button('Install on your phone (optional)',root,()=>rj528kOpenInfoDialog('installGuide'));
 }
 async function setupCount(table,d,filter){try{let q=db.from(table).select('id',{count:'exact',head:true}).eq('department_id',d);if(filter)q=filter(q);let {count,error}=await q;if(error)throw error;return count;}catch{return null;}}
 async function renderDepartmentSetup(id,d,mods,ranks,types,roster){const enabled=k=>mods.some(x=>x.module===k&&x.enabled);const [apparatus,requirements,displays]=await Promise.all([enabled('apparatus')?setupCount('rj_apparatus',id,q=>q.neq('status','Retired')):null,enabled('training_records')?setupCount('rj_training_requirements',id,q=>q.eq('active',true)):null,enabled('calls')?setupCount('rj_station_displays',id,q=>q.eq('revoked',false)):null]);if(current!==id||!members.some(m=>m.department_id===id&&m.status==='active'&&m.role==='admin'))return;const root=clear('setupBody'),panel=$('setupAssistant');panel.hidden=false;const launch=el('div','',root);launch.className='rj518-actions';button('Beta II pilot checklist ›',launch,()=>rj523Open(id));button('Bulk data imports ›',launch,()=>rj518Open(id));button('Department data exports ›',launch,()=>rj521Open(id));rj519AdminPanel(root,id);const contact=el('details','',root);el('summary','Department contact information',contact);const body=el('div','',contact);contact.addEventListener('toggle',()=>{if(contact.open&&current===id&&page==='admin')void rj518Contact(id,body);});el('p','Verified department: '+d.name+' · '+d.state+' · District: '+(d.district_key||'Not configured')+'. District affiliation is managed by ReadyJake administration.',root);const adminJump=async target=>{page='admin';view();setupJump(target)};const moduleJump=async key=>{page='home';view();const tile=[...$('tiles').querySelectorAll('button')].find(b=>b.textContent===labels[key]);if(tile)tile.click();};const countStatus=(on,n)=>!on?'Optional · module disabled':n===null?'Unable to check':n>0?'Complete':'Not configured';const rows=[['Department registration',d.verified?'Complete':'Awaiting verification'],['Department code',d.code?'Complete':'Recommended','Edit',()=>adminJump('deptCode')],['Choose modules',mods.some(x=>x.enabled)?'Complete':'Choose enabled modules','Configure',()=>adminJump('moduleList')],['Rank structure',ranks.some(r=>!r.archived)?'Complete':'Add department ranks','Configure',()=>adminJump('ranks')],['EMS certification types',types.some(r=>!r.archived)?'Complete':'Optional · configure as needed','Configure',()=>adminJump('types')],['Membership and officer permissions',roster.filter(x=>x.status==='active').length>1?'Complete':'Invite members and review access','Review',()=>adminJump('roster')],['Apparatus records',countStatus(enabled('apparatus'),apparatus),enabled('apparatus')?'Open':null,()=>moduleJump('apparatus')],['Training requirements',countStatus(enabled('training_records'),requirements),enabled('training_records')?'Open':null,()=>moduleJump('training_records')],['Station displays',countStatus(enabled('calls'),displays),enabled('calls')?'Manage':null,()=>{page='admin';view();setupJump('stationControls');$('stationControls').querySelector('button')?.click()}]];let done=rows.filter(r=>r[1]==='Complete').length;let applicable=rows.filter(r=>!r[1].startsWith('Optional')).length;el('p',`${done} of ${applicable} applicable setup checks complete. Optional steps do not prevent use.`,root);const track=el('div','',root);track.className='setup-track';const fill=el('div','',track);fill.className='setup-fill';fill.style.width=`${applicable?done/applicable*100:0}%`;for(const r of rows)setupLine(root,...r);el('p','Invite firefighters using the secure ReadyJake registration link below. They request membership in your department, then an administrator approves their request. This link does not grant membership.',root);rj523CopyInvite(root,d);}
@@ -1595,7 +1607,7 @@ function renderChatInbox(host,entries,empty){
 }
 let activeChat=null;
 function closeChat(refresh=true){const c=activeChat;if(!c)return;activeChat=null;clearInterval(c.timer);c.dialog.remove();if(refresh&&c.onClose&&user?.id===c.u&&current===c.d&&page===c.page)Promise.resolve(c.onClose()).catch(e=>notice(e.message));}
-function chatWindow(title,subtitle,onClose){closeChat(false);const d=current,u=user.id,p=page;const dialog=el('dialog','',document.body);dialog.className='rj-chat';const head=el('div','',dialog);head.className='chat-head';const back=button('‹ Inbox',head,()=>closeChat());back.className='secondary';const heading=el('div','',head);el('strong',title,heading);el('small',subtitle,heading);const tools=el('div','',dialog);tools.className='chat-tools';const stream=el('div','',dialog);stream.className='chat-stream';stream.setAttribute('role','log');const error=el('div','',dialog);error.className='chat-error';const footer=el('form','',dialog);footer.className='chat-composer';const input=el('textarea','',footer);input.placeholder='Type a message…';input.setAttribute('aria-label','Message');input.rows=1;input.maxLength=4000;const send=el('button','Send ➤',footer);send.type='submit';send.className='chat-send';const c={dialog,head,tools,stream,error,footer,input,send,u,d,page:p,onClose,timer:null};activeChat=c;dialog.addEventListener('cancel',e=>{e.preventDefault();closeChat()});dialog.showModal();return c;}
+function chatWindow(title,subtitle,onClose){closeChat(false);const d=current,u=user.id,p=page;const dialog=el('dialog','',document.body);dialog.className='rj-chat';const head=el('div','',dialog);head.className='chat-head';const back=button('‹ Inbox',head,()=>closeChat());back.className='secondary';const heading=el('div','',head);el('strong',title,heading);el('small',subtitle,heading);const tools=el('div','',dialog);tools.className='chat-tools';const stream=el('div','',dialog);stream.className='chat-stream';stream.setAttribute('role','log');const error=el('div','',dialog);error.className='chat-error';const footer=el('form','',dialog);footer.className='chat-composer';const input=el('textarea','',footer);input.placeholder='Type a message…';input.setAttribute('aria-label','Message');input.rows=1;input.maxLength=4000;const send=el('button','Send ➤',footer);send.type='submit';send.className='chat-send';const c={dialog,head,tools,stream,error,footer,input,send,u,d,page:p,onClose,timer:null};activeChat=c;dialog.addEventListener('cancel',e=>{e.preventDefault();closeChat()});rj528kModalSupport(dialog,'communications',null,head);dialog.showModal();return c;}
 function chatValid(c){return activeChat===c&&user?.id===c.u&&current===c.d&&page===c.page;}
 function chatRows(c,rows){const signature=JSON.stringify(rows);if(c.signature===signature)return;c.signature=signature;const near=c.stream.scrollHeight-c.stream.scrollTop-c.stream.clientHeight<90;const first=!c.stream.childElementCount;const old=c.stream.scrollTop;c.stream.replaceChildren();for(const m of rows){const row=el('div','',c.stream);row.className='chat-line '+(m.mine?'out':'in');el('small',m.name+' · '+new Date(m.at).toLocaleString(),row);el('div',m.body,row).className='chat-bubble';}if(first||near||c.scrollNext)c.stream.scrollTop=c.stream.scrollHeight;else c.stream.scrollTop=old;c.scrollNext=false;}
 function chatRun(c,fetchRows,sendMessage){let busy=false;const refresh=async()=>{if(!chatValid(c)){if(activeChat===c)closeChat(false);return;}if(busy||document.hidden)return;busy=true;try{await fetchRows();if(chatValid(c))c.error.textContent='';}catch(e){if(chatValid(c))c.error.textContent=e.message||String(e);}finally{busy=false;}};c.footer.hidden=!sendMessage;c.footer.onsubmit=async e=>{e.preventDefault();if(!chatValid(c)||c.send.disabled||!c.input.value.trim())return;c.send.disabled=true;for(const select of c.tools.querySelectorAll('select'))select.disabled=true;const text=c.input.value.trim();try{await sendMessage(text);if(!chatValid(c))return;c.input.value='';c.scrollNext=true;await refresh();}catch(e){if(chatValid(c))c.error.textContent=e.message||String(e);}finally{c.send.disabled=false;for(const select of c.tools.querySelectorAll('select'))select.disabled=false;}};c.timer=setInterval(refresh,8000);return refresh();}
@@ -1868,7 +1880,7 @@ async function openAttendanceScanner(testDepartment=null){
   }catch(e){if(!closed&&ticket===generation){stop();setStatus('Camera unavailable: '+(e.message||e)+'. Paste a link instead.','error');}}
   finally{starting=false;if(!closed){start.disabled=false;if(!checking)submit.disabled=false;}}
  });
- button('Close scanner',dlg,close);dlg.showModal();if(testMode)start.click();
+ button('Close scanner',dlg,close);rj528kModalSupport(dlg,testMode?'station':'calendar',suspend);dlg.showModal();if(testMode)start.click();
 }
 
 
@@ -2048,7 +2060,7 @@ async function rjOpenIncidentWindow(title,d,c,build){
  rjCloseIncidentWindow();const w=el('dialog','',document.body);w.className='rj-incident-window';w.dataset.serviceAccent=c?rjCallCategory(c):'unclassified';w.setAttribute('aria-label',title);
  const bar=el('div','',w);bar.className='rj-window-bar';el('h2',title,bar);button('Close window',bar,()=>rjCloseIncidentWindow());
  if(c)el('p',c.incident_number+' · '+c.kind,w);const status=el('p','Loading…',w);status.className='rj-window-status';status.setAttribute('role','status');const h=el('div','',w);
- w.addEventListener('close',()=>w.remove());w.showModal();try{await build(h);if(status.isConnected)status.textContent='';}catch(e){status.textContent=e.message||String(e);}
+ w.addEventListener('close',()=>w.remove());if(!/confidential|patient care/i.test(title))rj528kModalSupport(w,'incidents');w.showModal();try{await build(h);if(status.isConnected)status.textContent='';}catch(e){status.textContent=e.message||String(e);}
 }
 async function rjQRWindow(d,c,h){
  button('Show attendance QR',h,()=>callQR(c,h));button('Push / reopen / extend station QR',h,async()=>{const until=await query(db.rpc('rj_station_publish_multi',{d,c:c.id}));h.closest('dialog').querySelector('.rj-window-status').textContent='QR displayed until '+new Date(until).toLocaleString();});button('Dismiss from station only',h,async()=>{await query(db.rpc('rj_station_dismiss_incident',{d,c:c.id}));h.closest('dialog').querySelector('.rj-window-status').textContent='Removed from station displays; token remains valid until closed or expired';});button('Close QR',h,async()=>{await query(db.rpc('rj_call_close',{c:c.id}));await query(db.rpc('rj_station_dismiss_incident',{d,c:c.id}));h.querySelector('.call-qr')?.remove();h.closest('dialog').querySelector('.rj-window-status').textContent='QR closed';});

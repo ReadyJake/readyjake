@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528e'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528f'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528e. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528f. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8e · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8f · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -343,7 +343,7 @@ async function rj522Open(){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8e. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8f. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -359,7 +359,7 @@ async function rj522Open(){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8e',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8f',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -1650,10 +1650,16 @@ function electronicsImport(d,host){host.replaceChildren();const f=el('section','
 function rj528dTestToken(raw,hostname){
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  let url;try{url=new URL(raw.trim());}catch{throw Error('Scan or paste a ReadyJake station test QR link.');}
- if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!['readyjake.com','www.readyjake.com','readyjake.readyjakeapp.workers.dev',hostname].includes(url.hostname)||!url.pathname.endsWith('/station-test.html')||url.search)throw Error('Not a station test QR. Real attendance codes must use the attendance scanner.');
+ if(!rj528fTrustedQR(url,hostname))throw Error('QR detected, but the link is not an approved ReadyJake address.');
+ if(!url.pathname.endsWith('/station-test.html')||url.search)throw Error('Not a station test QR. Real attendance codes must use the attendance scanner.');
  const params=new URLSearchParams(url.hash.slice(1)),tokens=params.getAll('test');
  if(tokens.length!==1||Array.from(params.keys()).length!==1||!uuid.test(tokens[0]))throw Error('Invalid station test code.');
  return tokens[0];
+}
+// The officer app and station display may use different approved ReadyJake origins.
+function rj528fTrustedQR(url,hostname){
+ return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password
+  &&['readyjake.com','www.readyjake.com','app.readyjake.com','readyjake.readyjakeapp.workers.dev',hostname].includes(url.hostname);
 }
 // Preserve QR pixels: alternate full frame and increasingly tight center crops.
 function rj528eQRFrame(w,h,pass){
@@ -1700,7 +1706,7 @@ async function openAttendanceScanner(testDepartment=null){
   finally{checking=false;if(!closed&&valid())start.disabled=submit.disabled=false;}
  }
  const keys=['training_checkin','calendar_checkin','checkin','call_checkin'];const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
- const route=async(raw,kind)=>{if(!valid())throw Error('Scanner session is no longer active');if(testMode)return verifyTest(raw);let key=kind,token=raw.trim();if(!uuid.test(token)){let url;try{url=new URL(token)}catch{throw Error('Use a ReadyJake attendance link or UUID code')}if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!['readyjake.com','www.readyjake.com','readyjake.readyjakeapp.workers.dev',location.hostname].includes(url.hostname))throw Error('Not a ReadyJake link');if(url.pathname.endsWith('/station-test.html'))throw Error('Station test QR — use Scan test QR beside Push test QR in Station displays.');const found=keys.filter(k=>url.searchParams.has(k));if(found.length!==1)throw Error('Not a recognized attendance code');key=found[0];token=url.searchParams.get(key)}if(!keys.includes(key)||!uuid.test(token))throw Error('Invalid attendance code');close();const url=new URL(location.href);for(const k of keys)url.searchParams.delete(k);url.searchParams.set(key,token);history.replaceState(null,'',url);if(key==='call_checkin')await offerCallQR();else await offerCheckin();document.getElementById(key==='call_checkin'?'callOffer':'qrOffer')?.scrollIntoView({block:'start'});};
+ const route=async(raw,kind)=>{if(!valid())throw Error('Scanner session is no longer active');if(testMode)return verifyTest(raw);let key=kind,token=raw.trim();if(!uuid.test(token)){let url;try{url=new URL(token)}catch{throw Error('Use a ReadyJake attendance link or UUID code')}if(!rj528fTrustedQR(url,location.hostname))throw Error('QR detected, but the link is not an approved ReadyJake address.');if(url.pathname.endsWith('/station-test.html'))throw Error('Station test QR — use Scan test QR beside Push test QR in Station displays.');const found=keys.filter(k=>url.searchParams.has(k));if(found.length!==1)throw Error('Not a recognized attendance code');key=found[0];token=url.searchParams.get(key)}if(!keys.includes(key)||!uuid.test(token))throw Error('Invalid attendance code');close();const url=new URL(location.href);for(const k of keys)url.searchParams.delete(k);url.searchParams.set(key,token);history.replaceState(null,'',url);if(key==='call_checkin')await offerCallQR();else await offerCheckin();document.getElementById(key==='call_checkin'?'callOffer':'qrOffer')?.scrollIntoView({block:'start'});};
  const kind=testMode?null:maintenanceSelect(dlg,'Code type (for manual UUID entry)',[['training_checkin','Training'],['calendar_checkin','Calendar event'],['checkin','Meeting / work session'],['call_checkin','Emergency call']],'training_checkin');const input=personnelField(dlg,testMode?'Paste station test link':'Paste attendance link or code');input.maxLength=2048;
  const submit=button(testMode?'Verify test link':'Open attendance code',dlg,async()=>{try{await route(input.value,kind?.value)}catch(e){setStatus(e.message,'error');if(!testMode)throw e}});
  function loadEngines(){

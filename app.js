@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528d'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528e'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528d. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528e. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8d · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8e · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -343,7 +343,7 @@ async function rj522Open(){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8d. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8e. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -359,7 +359,7 @@ async function rj522Open(){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8d',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8e',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -1369,7 +1369,7 @@ async function stationMode(){
   }
  }
  if(!items.length)return;const testOnly=items[0].category==='test';qrPanel=el('section','',content);qrPanel.dataset.test=String(testOnly);qrPanel.className='station-qr-strip';const alerts=content.querySelector('.rj505-alerts');if(alerts)alerts.after(qrPanel);else content.prepend(qrPanel);el('h2',testOnly?'TEST ONLY · Station QR':'Attendance · '+items.length+' active',qrPanel).className='station-qr-strip-title';const cards=el('div','',qrPanel);cards.className='station-qr-cards';const panel=qrPanel;
- try{const lib=await import('https://esm.sh/qrcode@1.5.4');if(stopped||!panel.isConnected)return;await Promise.all(items.map(async q=>{if(Date.parse(q.expires_at)<=Date.now())return;const card=el('div','',cards);card.className='station-qr-card';card.dataset.service=['fire','ems','both','event','test'].includes(q.category)?q.category:'unclassified';card.dataset.expires=String(Date.parse(q.expires_at));const image=el('img','',card);image.alt=testOnly?'Scan station QR test':'Scan attendance for '+(q.title||'event');const details=el('div','',card);details.className='station-qr-details';el('strong',q.title||'Attendance',details);el('p',testOnly?'Scan to verify display delivery. No attendance recorded.':'Scan to record attendance',details).className='station-qr-instruction';if(q.incident_number)el('p',q.incident_number,details);if(q.starts_at)el('p','Event '+new Date(q.starts_at).toLocaleString(),details);if(q.started_at)el('p','Dispatch '+new Date(q.started_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false}),details);el('p','',details).className='station-qr-countdown';const url=testOnly?new URL('station-test.html',location.href):new URL(location.origin+location.pathname);if(testOnly){url.hash='test='+encodeURIComponent(q.token);url.search='';}else url.searchParams.set(q.param,q.token);try{image.src=await (lib.default||lib).toDataURL(url.href,{width:360,margin:4,errorCorrectionLevel:'M'});}catch{image.remove();el('p','QR unavailable — retrying on next refresh',details);last='';}}));tickQR();}catch{if(panel.isConnected){el('p','Attendance QR rendering unavailable — retrying on next refresh.',panel);last='';}}
+ try{const lib=await import('https://esm.sh/qrcode@1.5.4');if(stopped||!panel.isConnected)return;await Promise.all(items.map(async q=>{if(Date.parse(q.expires_at)<=Date.now())return;const card=el('div','',cards);card.className='station-qr-card';card.dataset.service=['fire','ems','both','event','test'].includes(q.category)?q.category:'unclassified';card.dataset.expires=String(Date.parse(q.expires_at));const image=el('img','',card);image.alt=testOnly?'Scan station QR test':'Scan attendance for '+(q.title||'event');const details=el('div','',card);details.className='station-qr-details';el('strong',q.title||'Attendance',details);el('p',testOnly?'Scan to verify display delivery. No attendance recorded.':'Scan to record attendance',details).className='station-qr-instruction';if(q.incident_number)el('p',q.incident_number,details);if(q.starts_at)el('p','Event '+new Date(q.starts_at).toLocaleString(),details);if(q.started_at)el('p','Dispatch '+new Date(q.started_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false}),details);el('p','',details).className='station-qr-countdown';const url=testOnly?new URL('station-test.html',location.href):new URL(location.origin+location.pathname);if(testOnly){url.hash='test='+encodeURIComponent(q.token);url.search='';}else url.searchParams.set(q.param,q.token);try{image.src=await (lib.default||lib).toDataURL(url.href,{width:testOnly?540:360,margin:4,errorCorrectionLevel:'M'});}catch{image.remove();el('p','QR unavailable — retrying on next refresh',details);last='';}}));tickQR();}catch{if(panel.isConnected){el('p','Attendance QR rendering unavailable — retrying on next refresh.',panel);last='';}}
  }
  async function poll(){if(stopped||busy)return;if(navigator.onLine===false){onStationOffline();return;}busy=true;try{let data;try{data=await rj520Timed(signal=>query(rj520Signal(stationDB.rpc('rj528c_station_board',{s:secret}),signal)));}catch(e){if(e.code!=='PGRST202')throw e;data=await rj520Timed(signal=>query(rj520Signal(stationDB.rpc('rj_station_board_readiness',{s:secret}),signal)));}if(stopped)return;if(navigator.onLine===false){onStationOffline();return;}if(!data){clearBrand();deptTitle.textContent='ReadyJake';content.replaceChildren();removeQR();state.textContent='Display unavailable or revoked';return}state.textContent='● Connected · '+data.label+' · Updated '+new Date().toLocaleTimeString();if(Date.now()-brandCheck>=60000){brandCheck=Date.now();const ticket=++brandTicket;void (async()=>{try{const b=await rj520Timed(signal=>query(rj520Signal(stationDB.rpc('rj519_station_branding',{s:secret,known:brandRevision}),signal)));if(stopped||ticket!==brandTicket)return;if(!b){rj519Paint(deptBrand,null);brandRevision=null;}else if(b.revision!==brandRevision){rj519Paint(deptBrand,b);brandRevision=b.revision;}}catch{if(!stopped&&ticket===brandTicket){rj519Paint(deptBrand,null);brandRevision=null;}}})();}const key=JSON.stringify(data);if(key===last)return;last=key;content.replaceChildren();qrPanel=null;deptTitle.textContent=data.department;
  rj505RenderAlerts(content,data.readiness_alerts);
@@ -1655,6 +1655,22 @@ function rj528dTestToken(raw,hostname){
  if(tokens.length!==1||Array.from(params.keys()).length!==1||!uuid.test(tokens[0]))throw Error('Invalid station test code.');
  return tokens[0];
 }
+// Preserve QR pixels: alternate full frame and increasingly tight center crops.
+function rj528eQRFrame(w,h,pass){
+ if(!w||!h)return null;
+ const side=Math.min(w,h)*([1,.82,.55][pass%3]);
+ const cw=pass%3===0?w:Math.round(side),ch=pass%3===0?h:Math.round(side);
+ const scale=Math.min(1,1920/Math.max(cw,ch));
+ return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch,outW:Math.max(1,Math.round(cw*scale)),outH:Math.max(1,Math.round(ch*scale))};
+}
+// ZXing and jsQR are independent software decoders; do not trust a native
+// detector to be the only reader just because it advertises QR support.
+function rj528eZXing(z,reader,im){
+ const gray=new Uint8ClampedArray(im.width*im.height);
+ for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(im.data[j]+2*im.data[j+1]+im.data[j+2])>>2;
+ const bitmap=new z.BinaryBitmap(new z.HybridBinarizer(new z.RGBLuminanceSource(gray,im.width,im.height)));
+ try{return reader.decodeWithState(bitmap).getText()}catch{return null;}
+}
 async function openAttendanceScanner(testDepartment=null){
  const testMode=typeof testDepartment==='string'&&testDepartment!=='';
  if(!user||!profile)throw Error('Sign in and complete your profile first');
@@ -1663,10 +1679,13 @@ async function openAttendanceScanner(testDepartment=null){
  const actor=user.id;
  const valid=()=>!rj520Leaving&&user?.id===actor&&(!testMode||current===testDepartment);
  const dlg=document.createElement('dialog');dlg.id='rjScanner';document.body.append(dlg);el('h2',testMode?'Scan station test QR':'Scan ReadyJake QR Code',dlg);if(testMode)el('p','TEST ONLY · No attendance will be recorded.',dlg).className='rj528d-test-note';const status=el('p',testMode?'Point the rear camera at the station test QR, or paste its link.':'Camera is optional. You can paste a check-in link below.',dlg);status.setAttribute('role','status');
- const video=el('video','',dlg);video.playsInline=true;video.muted=true;video.autoplay=true;video.hidden=true;
- const canvas=document.createElement('canvas');let stream=null,frame=0,closed=false,running=false,detector=null,decode=null,checking=false;
- const stop=()=>{running=false;cancelAnimationFrame(frame);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true};
- const close=()=>{if(closed)return;closed=true;stop();if(dlg.open)dlg.close();dlg.remove()};dlg.addEventListener('cancel',e=>{e.preventDefault();close()});dlg.addEventListener('close',close);
+ const video=el('video','',dlg);video.playsInline=true;video.muted=true;video.autoplay=true;video.hidden=true;video.setAttribute('playsinline','');video.setAttribute('aria-label','Rear camera QR preview');
+ const diagnostic=el('p','',dlg);diagnostic.className='rj528e-scan-diagnostic';diagnostic.hidden=true;
+ const canvas=document.createElement('canvas');let stream=null,frame=0,closed=false,running=false,detector=null,decode=null,checking=false,starting=false,generation=0,zxing=null,reader=null,loading=null,enginesSettled=false;
+ const stop=()=>{generation++;running=false;cancelAnimationFrame(frame);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true};
+ const suspend=()=>{if(running||starting||stream){stop();setStatus('Camera paused. Start rear camera to try again.');}};
+ const onVisibility=()=>{if(document.hidden)suspend();};
+ const close=()=>{if(closed)return;closed=true;stop();document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',suspend);if(dlg.open)dlg.close();dlg.remove()};dlg.addEventListener('cancel',e=>{e.preventDefault();close()});dlg.addEventListener('close',close);document.addEventListener('visibilitychange',onVisibility);window.addEventListener('pagehide',suspend);
  const setStatus=(message,state='')=>{if(!closed&&valid()){status.textContent=message;status.dataset.state=state;}};
  async function verifyTest(raw){
   const token=rj528dTestToken(raw,location.hostname);
@@ -1684,9 +1703,75 @@ async function openAttendanceScanner(testDepartment=null){
  const route=async(raw,kind)=>{if(!valid())throw Error('Scanner session is no longer active');if(testMode)return verifyTest(raw);let key=kind,token=raw.trim();if(!uuid.test(token)){let url;try{url=new URL(token)}catch{throw Error('Use a ReadyJake attendance link or UUID code')}if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!['readyjake.com','www.readyjake.com','readyjake.readyjakeapp.workers.dev',location.hostname].includes(url.hostname))throw Error('Not a ReadyJake link');if(url.pathname.endsWith('/station-test.html'))throw Error('Station test QR — use Scan test QR beside Push test QR in Station displays.');const found=keys.filter(k=>url.searchParams.has(k));if(found.length!==1)throw Error('Not a recognized attendance code');key=found[0];token=url.searchParams.get(key)}if(!keys.includes(key)||!uuid.test(token))throw Error('Invalid attendance code');close();const url=new URL(location.href);for(const k of keys)url.searchParams.delete(k);url.searchParams.set(key,token);history.replaceState(null,'',url);if(key==='call_checkin')await offerCallQR();else await offerCheckin();document.getElementById(key==='call_checkin'?'callOffer':'qrOffer')?.scrollIntoView({block:'start'});};
  const kind=testMode?null:maintenanceSelect(dlg,'Code type (for manual UUID entry)',[['training_checkin','Training'],['calendar_checkin','Calendar event'],['checkin','Meeting / work session'],['call_checkin','Emergency call']],'training_checkin');const input=personnelField(dlg,testMode?'Paste station test link':'Paste attendance link or code');input.maxLength=2048;
  const submit=button(testMode?'Verify test link':'Open attendance code',dlg,async()=>{try{await route(input.value,kind?.value)}catch(e){setStatus(e.message,'error');if(!testMode)throw e}});
- const start=button('Start rear camera',dlg,async()=>{if(running||checking||closed||!valid())return;start.disabled=true;if(testMode)submit.disabled=true;try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Use HTTPS or paste a link.');setStatus('Starting camera…');const got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(closed||!valid()){got.getTracks().forEach(t=>t.stop());return}stream=got;video.srcObject=stream;video.hidden=false;await video.play();if(closed||!valid()){stop();return;}
- if('BarcodeDetector' in window){try{if((await BarcodeDetector.getSupportedFormats()).includes('qr_code'))detector=new BarcodeDetector({formats:['qr_code']})}catch{}}if(!detector){const lib=await import('https://esm.sh/jsqr@1.4.0');decode=lib.default;if(typeof decode!=='function')throw Error('QR decoder unavailable')};if(closed||!valid()){stop();return;}running=true;setStatus(testMode?'Point the camera at the station TEST ONLY QR.':'Point the camera at a ReadyJake QR code.');let last=0;const scan=async ts=>{if(!running||closed)return;if(!valid()){close();return;}if(ts-last>180&&video.readyState>=2){last=ts;try{let raw;if(detector){raw=(await detector.detect(video))[0]?.rawValue}else{const scale=Math.min(1,800/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,0,0,canvas.width,canvas.height);const im=ctx.getImageData(0,0,canvas.width,canvas.height);raw=decode(im.data,im.width,im.height,{inversionAttempts:'attemptBoth'})?.data}if(raw){try{await route(raw,null);return}catch(e){setStatus(e.message||String(e),'error');if(closed){notice(status.textContent);return}}}}catch(e){stop();setStatus('Scanner error: '+(e.message||e),'error');start.disabled=false;return}}if(running&&!closed)frame=requestAnimationFrame(scan)};frame=requestAnimationFrame(scan);
- }catch(e){stop();setStatus('Camera or decoder unavailable: '+(e.message||e)+'. Paste a link instead.','error')}finally{start.disabled=false;if(testMode&&!checking)submit.disabled=false}});
+ function loadEngines(){
+  if(loading)return loading;
+  enginesSettled=false;
+  loading=Promise.allSettled([
+   (async()=>{if('BarcodeDetector' in window){try{if((await BarcodeDetector.getSupportedFormats()).includes('qr_code'))detector=new BarcodeDetector({formats:['qr_code']})}catch{}}})(),
+   (async()=>{const lib=await import('https://esm.sh/jsqr@1.4.0');const fn=lib.default?.default||lib.default||lib.jsQR;if(typeof fn==='function')decode=fn;})(),
+   (async()=>{const lib=await import('https://esm.sh/@zxing/library@0.21.3?bundle');const hints=new Map();hints.set(lib.DecodeHintType.POSSIBLE_FORMATS,[lib.BarcodeFormat.QR_CODE]);hints.set(lib.DecodeHintType.TRY_HARDER,true);const r=new lib.MultiFormatReader();r.setHints(hints);zxing=lib;reader=r;})()
+  ]).finally(()=>{enginesSettled=true;});
+  return loading;
+ }
+ function engineNames(){return [detector?'Native':null,decode?'jsQR':null,reader?'ZXing':null].filter(Boolean).join(' + ')||'none';}
+ async function readFrame(source,w,h,pass){
+  const crop=rj528eQRFrame(w,h,pass);if(!crop)return null;
+  canvas.width=crop.outW;canvas.height=crop.outH;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Camera pixel reader unavailable');
+  ctx.drawImage(source,crop.x,crop.y,crop.w,crop.h,0,0,canvas.width,canvas.height);
+  if(detector){
+   let timer;try{
+    const hits=await Promise.race([detector.detect(canvas),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Native QR timeout')),450)})]);
+    if(hits?.[0]?.rawValue)return hits[0].rawValue;
+   }catch{detector=null;}finally{clearTimeout(timer);}
+  }
+  if(!decode&&!reader)return null;
+  const im=ctx.getImageData(0,0,canvas.width,canvas.height);
+  // Software fallback runs even when a native detector returns no matches.
+  if(decode){try{const raw=decode(im.data,im.width,im.height,{inversionAttempts:'attemptBoth'})?.data;if(raw)return raw;}catch{}}
+  if(reader){try{return rj528eZXing(zxing,reader,im)}catch{}}
+  return null;
+ }
+ const start=button('Start rear camera',dlg,async()=>{
+  if(running||starting||checking||closed||!valid())return;
+  starting=true;const ticket=++generation;start.disabled=true;submit.disabled=true;
+  try{
+   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Use HTTPS or paste a link.');
+   setStatus('Starting rear camera…');diagnostic.hidden=false;diagnostic.textContent='Loading QR readers…';
+   void loadEngines();
+   let got;try{got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});}
+   catch(e){if(e.name!=='OverconstrainedError')throw e;got=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});}
+   if(closed||!valid()||ticket!==generation||document.hidden){got.getTracks().forEach(t=>t.stop());return;}
+   stream=got;video.srcObject=stream;video.hidden=false;await video.play();
+   if(closed||!valid()||ticket!==generation)return;
+   // Keep autofocus enabled where the camera exposes an adjustable focus mode.
+   const track=got.getVideoTracks?.()[0];
+   try{if(track?.getCapabilities?.().focusMode?.includes('continuous'))void track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});}catch{}
+   running=true;setStatus('Center the entire QR, including its white border. Hold steady, then move slightly closer or farther.');
+   let last=0,pass=0,reads=0;const began=performance.now();
+   const scan=async ts=>{
+    if(!running||closed||ticket!==generation)return;
+    if(!valid()){close();return;}
+    if(ts-last>=300&&video.readyState>=2&&video.videoWidth&&video.videoHeight){
+     last=ts;
+     try{
+      if(!detector&&!decode&&!reader){
+       diagnostic.textContent='Camera '+video.videoWidth+'×'+video.videoHeight+' · loading readers';
+       if(enginesSettled||ts-began>15000){stop();loading=null;setStatus('Camera works, but QR readers failed to load. Check your internet connection and restart, or paste a link.','error');diagnostic.textContent='QR readers unavailable';return;}
+      }else{
+       const raw=await readFrame(video,video.videoWidth,video.videoHeight,pass++);
+       if(closed||!running||ticket!==generation)return;
+       reads++;diagnostic.textContent='Camera '+video.videoWidth+'×'+video.videoHeight+' · '+engineNames()+' · '+reads+' frames checked';
+       if(raw){try{await route(raw,null);return;}catch(e){setStatus(e.message||String(e),'error');if(closed){notice(e.message||String(e));return;}}}
+      }
+     }catch(e){stop();setStatus('Scanner error: '+(e.message||e),'error');return;}
+    }
+    if(running&&!closed&&ticket===generation)frame=requestAnimationFrame(scan);
+   };
+   frame=requestAnimationFrame(scan);
+  }catch(e){if(!closed&&ticket===generation){stop();setStatus('Camera unavailable: '+(e.message||e)+'. Paste a link instead.','error');}}
+  finally{starting=false;if(!closed){start.disabled=false;if(!checking)submit.disabled=false;}}
+ });
  button('Close scanner',dlg,close);dlg.showModal();if(testMode)start.click();
 }
 

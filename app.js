@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528k'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528l'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528k. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528l. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -83,7 +83,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8k · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8l · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -354,7 +354,7 @@ async function rj522Open(areaOverride=null){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8k. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8l. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -370,7 +370,7 @@ async function rj522Open(areaOverride=null){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8k',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8l',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -1456,7 +1456,7 @@ function rj528hTicker(host,raw){
 }
 async function stationMode(){
  const secret=location.hash.slice(9),main=document.querySelector('main');document.body.classList.add('station-mode');$('login').hidden=true;$('app').hidden=true;
- const out=el('div','',main);out.className='station-board';const head=el('div','',out);head.className='station-heading';const img=el('img','',head);img.src='readyjake-heritage-rc513c.png';img.alt='ReadyJake — Ready for Every Call';const brand=el('div','',head);brand.className='rj-station-brand';const deptTitle=el('h1','ReadyJake',brand);const deptBrand=el('div','',brand);deptBrand.className='rj519-station-brand';deptBrand.hidden=true;let brandRevision=null,brandCheck=0,brandTicket=0;const clearBrand=()=>{brandTicket++;rj519Paint(deptBrand,null);brandRevision=null;brandCheck=0;};const time=el('div','',head);time.className='station-clock';const clock=()=>{const now=new Date();time.textContent=now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false})+' · '+now.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'})};clock();const clockTimer=setInterval(clock,1000);const fs=el('button','Full screen',head);const updateFs=()=>{fs.textContent=document.fullscreenElement?'Exit full screen':'Full screen'};document.addEventListener('fullscreenchange',updateFs);fs.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{fs.textContent='Use browser full screen'}};
+ const out=el('div','',main);out.className='station-board';const head=el('div','',out);head.className='station-heading';const img=el('img','',head);img.src='readyjake-brand-rc528l.webp';img.alt='ReadyJake — Ready for Every Call';const brand=el('div','',head);brand.className='rj-station-brand';const deptTitle=el('h1','ReadyJake',brand);const deptBrand=el('div','',brand);deptBrand.className='rj519-station-brand';deptBrand.hidden=true;let brandRevision=null,brandCheck=0,brandTicket=0;const clearBrand=()=>{brandTicket++;rj519Paint(deptBrand,null);brandRevision=null;brandCheck=0;};const time=el('div','',head);time.className='station-clock';const clock=()=>{const now=new Date();time.textContent=now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false})+' · '+now.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'})};clock();const clockTimer=setInterval(clock,1000);const fs=el('button','Full screen',head);const updateFs=()=>{fs.textContent=document.fullscreenElement?'Exit full screen':'Full screen'};document.addEventListener('fullscreenchange',updateFs);fs.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{fs.textContent='Use browser full screen'}};
  const exit=el('button','Exit station display',head);exit.type='button';exit.className='station-exit';let stopped=false,pollTimer=null,qrTimer=null;exit.onclick=()=>{if(stopped)return;stopped=true;clearInterval(clockTimer);clearInterval(qrTimer);clearInterval(pollTimer);window.removeEventListener('offline',onStationOffline);clearTicker();document.removeEventListener('fullscreenchange',updateFs);if(document.fullscreenElement){try{document.exitFullscreen().catch(()=>{})}catch{}}try{window.close()}catch{};out.replaceChildren();el('h1','Station display closed',out);el('p','If this tab remains open, your browser has blocked automatic closing. Press Ctrl+W (Windows/Linux) or Command+W (Mac) to close only this tab and return to your other open tabs. If using browser full screen, press F11 or Esc as needed.',out);button('Resume station display',out,()=>location.reload());};
  const state=el('p','Connecting…',out);state.setAttribute('role','status');const content=el('div','',out);const noticeHost=el('div','',out);const detailsHost=el('div','',out);let ticker=null;const clearTicker=()=>{ticker?.dispose();ticker=null;noticeHost.replaceChildren();};const setTicker=raw=>{const text=rj528hNoticeText(raw);if(ticker?.text===text)return;clearTicker();if(text)ticker=rj528hTicker(noticeHost,text);};const clearStationContent=()=>{content.replaceChildren();detailsHost.replaceChildren();clearTicker();};const stationDB=createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});let busy=false,last='',qrPanel=null;
  const removeQR=()=>{qrPanel?.remove();qrPanel=null;last=''};

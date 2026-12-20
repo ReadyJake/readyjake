@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528q'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528s'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528q. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528s. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -31,6 +31,7 @@ function rj520Lock(){
  rj519Reset();rjCloseClinicalWindow();
  for(const dialog of document.querySelectorAll('dialog[open]')){try{dialog.close();}catch{}}
  document.querySelector('#rj515PrintCopy')?.remove();document.body.classList.remove('rj515-print');
+ document.querySelector('#rj528rPrintCopy')?.remove();document.body.classList.remove('rj528r-print');
 }
 function rj520Reload(d,remember=false){
  if(rj520Leaving)return;
@@ -83,7 +84,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8q · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8s · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -354,7 +355,7 @@ async function rj522Open(areaOverride=null){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8q. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8s. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -370,7 +371,7 @@ async function rj522Open(areaOverride=null){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8q',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8s',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -1278,6 +1279,7 @@ async function loadCalls(reportYear){
    const actions=el('div','',card);actions.className='rj-incident-actions';
    if(clinicalIds.has(c.id))button('Confidential EMS report · TEST',actions,()=>rjOpenIncidentWindow('Confidential EMS patient care report — TEST ONLY',d,c,h=>rjPCRWorkspace(d,c,h)));
    if(manage)button('View incident',actions,()=>rjOpenIncidentWindow('Incident record',d,c,h=>rjIncidentView(d,c,h,render)));
+   if(manage&&rj528rEligible(c))button('Customer Incident Report',actions,()=>rjOpenIncidentWindow('Customer incident report',d,c,h=>rj528rWorkspace(d,c,h)));
    if(!c.cancelled&&!own)button(sub?.status==='pending'?'Edit my participation':'Submit my participation',actions,()=>rjOpenIncidentWindow('My participation',d,c,h=>callSubmission(c,h)));
    if(manage&&!c.cancelled){button('Manage attendance',actions,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));button('Attendance QR',actions,()=>rjOpenIncidentWindow('Attendance QR',d,c,h=>rjQRWindow(d,c,h)));}
    if(manage){button('Edit incident',actions,()=>rjOpenIncidentWindow('Edit incident',d,c,h=>callForm(d,c,h)));button('Dispatch report',actions,()=>rjOpenIncidentWindow('Dispatch report',d,c,h=>dispatchDetails(d,c,h,render)));button(c.cancelled?'Restore incident':'Cancel incident',actions,async()=>{if(!confirm('Change incident cancellation status?'))return;await query(db.from('rj_calls').update({cancelled:!c.cancelled}).eq('id',c.id).eq('department_id',d));await render();notice('Incident updated')});if(members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))button('Delete duplicate',actions,async()=>{if(!confirm('Permanently delete '+c.incident_number+' · '+c.kind+'? Associated attendance, submissions, narratives and dispatch reports will be removed from active records and archived for recovery. Verify this is the duplicate, not the original.'))return;await query(db.rpc('rj_delete_empty_incident',{c:c.id}));await render();notice('Duplicate incident deleted');alert('Duplicate incident deleted.');}).classList.add('rj-delete-incident');}
@@ -2064,6 +2066,7 @@ async function rjIncidentView(d,c,card,render){
  if(!c.cancelled)button('Manage / approve attendance',host,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));
  el('h3','On-scene report',host);el('p','Record arrival conditions, actions taken, disposition and officer notes. Do not include patient identifiers or medical details.',host);
  if(versions.length){el('p',versions[0].author+' · '+new Date(versions[0].created_at).toLocaleString(),host);const pre=el('pre',versions[0].narrative,host);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere'}else el('p','No department narrative yet.',host);
+ if(can(d,'attendance')&&rj528rEligible(c))button('Customer Incident Report',host,()=>rjOpenIncidentWindow('Customer incident report',d,c,h=>rj528rWorkspace(d,c,h)));
  el('h3','Law enforcement',host);rjLawEnforcementView(host,versions[0]);
  if(!c.cancelled)button('Edit incident / on-scene report',host,()=>rjOpenIncidentWindow('Edit incident',d,c,h=>callForm(d,c,h)));
  if(versions.length>1){const history=el('details','',host);el('summary','Previous narrative revisions',history);for(const v of versions.slice(1)){el('p',v.author+' · '+new Date(v.created_at).toLocaleString(),history);const pre=el('pre',v.narrative,history);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';rjLawEnforcementView(history,v)}}
@@ -2844,4 +2847,154 @@ async function rj518Contact(d,parent){
   el('small','Private to department administrators. Does not change your verified department identity or send mail.',parent);
   button('Save contact',parent,async()=>{if(!valid())return;if(e.value&&!e.checkValidity())throw Error('Enter a valid email');await query(db.rpc('rj518_contact',{d,n:n.value,e:e.value,p:p.value,save:true}));if(valid())notice('Department contact saved.');});
  }catch(e){if(valid())el('p','Setup contact unavailable: '+e.message,parent);}
+}
+
+// RC528r: customer-facing FIRE service report. Never copy patient, attendance,
+// internal narrative, law enforcement, or dispatch-log content into this workspace.
+const rj528rFields=[
+ ['customer_name','Customer / property representative',254],['customer_email','Customer email (optional; not printed)',254,'email'],['reply_to','Department contact email (optional; included on PDF)',254,'email'],['location','Service location (optional)',300],
+ ['summary','Reason for service',4000,'textarea'],['findings','Findings',4000,'textarea'],['actions','Actions taken',4000,'textarea'],['recommendations','Recommendations / next steps',4000,'textarea']
+];
+function rj528rEligible(c){return !c.cancelled&&['fire','both'].includes(rjCallCategory(c))}
+function rj528rDate(v){return new Date(v).toISOString().replace('T',' ').slice(0,16)+' UTC'}
+function rj528rReportCard(parent,p,s,approvedAt){
+ const box=el('article','',parent);box.className='rj528r-report';
+ el('h2',s.department,box);el('h3','Customer Incident Report',box);
+ el('p','Incident: '+s.incident_number+' · '+rj528rDate(s.incident_at),box);
+ el('p','Prepared for: '+p.customer_name,box);if(p.location)el('p','Service location: '+p.location,box);if(p.reply_to)el('p','Department contact: '+p.reply_to,box);
+ for(const [k,label] of rj528rFields.slice(4)){el('h4',label,box);const text=el('p',p[k],box);text.className='rj528r-narrative'}
+ if(approvedAt){el('p','Approved by: '+s.approved_by_name,box);el('p','Approved: '+rj528rDate(approvedAt),box)}else el('p','PREVIEW — not yet approved',box);
+ el('p','This report summarizes the service provided and is not a medical patient care record.',box);
+ el('p','ReadyJake — Ready for Every Call',box);return box;
+}
+function rj528rPrint(card){
+ if(!card?.isConnected)return;
+ document.getElementById('rj528rPrintCopy')?.remove();
+ const clone=card.cloneNode(true);clone.id='rj528rPrintCopy';document.body.append(clone);
+ document.body.classList.add('rj528r-print');
+ const done=()=>{clone.remove();document.body.classList.remove('rj528r-print')};window.addEventListener('afterprint',done,{once:true});
+ try{window.print()}finally{setTimeout(done,60000)}
+}
+async function rj528rWorkspace(d,c,host){
+ const actor=user?.id;
+ const valid=()=>!rj520Leaving&&current===d&&user?.id===actor&&host.isConnected&&can(d,'attendance')&&rj528rEligible(c);
+ if(!valid())throw Error('Fire service report requires authorized incident officer access.');
+ const get=()=>query(db.rpc('rj528r_get',{d,c:c.id}));
+ let report=await get();
+ if(!valid())return;
+ const section=el('div','',host);section.className='rj528r-workspace';
+ const state=el('p','',section);state.setAttribute('role','status');
+ const content=el('div','',section);
+ const refresh=async()=>{report=await get();if(valid())draw()};
+ function draw(){
+  if(!valid())return;
+  content.replaceChildren();
+  const status=report?.status||'draft';state.textContent=status==='draft'?'Draft — approval required for PDF':'Approved — ready to download';
+  if(status==='draft'){
+   el('p','Write a customer-facing summary separately from the internal incident record. Do not include patient identifiers, medical details, responder personal information, dispatch logs, or confidential investigative information.',content);
+   const fields={};const form=el('div','',content);
+   for(const [k,label,max,type] of rj528rFields){const l=el('label',label,form);const input=el(type==='textarea'?'textarea':'input','',l);if(type!=='textarea')input.type=type||'text';else input.rows=4;input.maxLength=max;input.value=report?.payload?.[k]||'';fields[k]=input}
+   const payload=()=>Object.fromEntries(rj528rFields.map(([k])=>[k,fields[k].value.trim()]));
+   const validEmail=v=>/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(v);
+   function check(p,approval){if((p.customer_email&&!validEmail(p.customer_email))||(p.reply_to&&!validEmail(p.reply_to)))throw Error('Enter a single valid email address in each email field.');if(approval&&['customer_name','summary','findings','actions','recommendations'].some(k=>!p[k]))throw Error('Complete the recipient, reason for service, findings, actions and recommendations. Enter Not applicable where appropriate.')}
+   const preview=el('div','',content);let reviewed=null;let approve;
+   const invalidate=()=>{reviewed=null;preview.replaceChildren();if(approve)approve.disabled=true;};
+   for(const f of Object.values(fields))f.addEventListener('input',invalidate);
+   const actions=el('div','',content);actions.className='rj528r-actions';
+   let busy=false;
+   const execute=async(fn)=>{if(busy||!valid())return;busy=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;try{await fn()}finally{busy=false;if(actions.isConnected){for(const b of actions.querySelectorAll('button'))b.disabled=false;approve.disabled=!reviewed;}}};
+   button('Save draft',actions,()=>execute(async()=>{const p=payload();check(p,false);report=await query(db.rpc('rj528r_save',{d,c:c.id,expected:report?.revision||0,p,approve:false}));if(valid()){draw();state.textContent='Draft saved — approval required for PDF';}}));
+   button('Preview customer report',actions,()=>{if(busy||!valid())return;const p=payload();check(p,true);reviewed=JSON.stringify(p);preview.replaceChildren();el('h3','Review before approval',preview);if(p.customer_email)el('p','Optional customer email (not printed): '+p.customer_email,preview);
+    rj528rReportCard(preview,p,{department:depts.find(x=>x.id===d)?.name||'Department',incident_number:c.incident_number,incident_at:c.started_at},null);approve.disabled=false;});
+   approve=button('Approve report',actions,()=>execute(async()=>{const p=payload();check(p,true);if(reviewed!==JSON.stringify(p))throw Error('Preview the current report before approval.');if(!confirm('Approve this customer incident report for '+p.customer_name+'? Confirm the recipient is authorized and the content contains no confidential or patient information. Approval makes the customer PDF available for manual sharing.'))return;report=await query(db.rpc('rj528r_save',{d,c:c.id,expected:report?.revision||0,p,approve:true}));if(valid())draw();}));approve.disabled=true;
+   return;
+  }
+  const p=report.payload,s=report.snapshot;
+  if(!p||!s)throw Error('Approved report content unavailable');
+  if(p.customer_email)el('p','Optional customer email (not printed): '+p.customer_email,content);
+  const card=rj528rReportCard(content,p,s,report.approved_at);
+  el('p','Report revision: '+report.revision,card);
+  if(report.first_attempt_at)el('p','Previous email attempt recorded. This release does not send email or verify delivery.',content);
+  el('p','Download the approved customer copy and share it manually using your department’s approved process.',content);
+  const action=el('div','',content);action.className='rj528r-actions';
+  button('Download PDF',action,async()=>{if(!valid())return;const revision=report.revision;const latest=await get();if(!valid())return;if(latest?.revision!==revision||latest?.status==='draft'){report=latest;draw();throw Error('The report changed. Review the current approved copy before downloading.');}rj528sDownload(latest)});
+  button('Print / save as PDF',action,async()=>{if(!valid())return;const revision=report.revision;const latest=await get();if(!valid())return;if(latest?.revision!==revision||latest?.status==='draft'){report=latest;draw();throw Error('The report changed. Review the current approved copy before printing.');}rj528rPrint(card)});
+  if(status==='approved'&&!report.first_attempt_at)button('Return to draft',action,async()=>{if(!valid()||!confirm('Unlock this report for corrections? Previously downloaded copies cannot be recalled. The corrected revision must be approved again.'))return;await query(db.rpc('rj528r_unapprove',{d,c:c.id,expected:report.revision}));await refresh()});
+ }
+ draw();
+}
+
+const RJ528S_PDF_WIDTHS=[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,0,556,0,222,556,333,1000,556,556,333,1000,667,333,1000,0,611,0,0,222,222,333,333,350,556,1000,333,1000,500,333,944,0,500,500,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,0,556,0,278,556,500,1000,556,556,333,1000,667,333,1000,0,611,0,0,278,278,500,500,350,556,1000,333,1000,556,333,944,0,500,556,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]];
+// RC528s: self-contained PDF 1.4 writer, US Letter, standard Helvetica fonts.
+// Use WinAnsi with exact encoding and explicit fallback for unsupported text.
+function rj528sPDF(report){
+ const p=report.payload,s=report.snapshot;
+ if(report.status==='draft'||!report.approved_at||!p||!s)throw Error('Approve the customer report before downloading.');
+ const cp='€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+ const byte=ch=>{const n=ch.codePointAt(0);if(n>=32&&n<=126||n>=160&&n<=255)return n;const i=cp.indexOf(ch);if(i>=0&&n>=160)return 128+i;throw Error('The report contains a character not supported by the downloadable PDF font. Use Print / save as PDF instead to preserve the original text.');};
+ const clean=v=>String(v??'').normalize('NFC').replace(/\r\n?/g,'\n').replace(/\t/g,'    ');
+ const encode=v=>[...v].map(ch=>'\\'+byte(ch).toString(8).padStart(3,'0')).join('');
+ const widths=RJ528S_PDF_WIDTHS;
+ const measure=(v,size,bold=false)=>[...v].reduce((a,ch)=>a+(widths[bold?1:0][byte(ch)]||1000)*size/1000,0);
+ const wrap=(v,size,bold=false,limit=504)=>{
+  const output=[];
+  for(const para of clean(v).split('\n')){
+   let line='';
+   for(const word of para.split(/ +/)){
+    if(!word)continue;
+    const candidate=line?line+' '+word:word;
+    if(measure(candidate,size,bold)<=limit){line=candidate;continue;}
+    if(line){output.push(line);line='';}
+    for(const ch of word){if(line&&measure(line+ch,size,bold)>limit){output.push(line);line='';}line+=ch;}
+   }
+   output.push(line);
+  }
+  return output;
+ };
+ const pages=[];let commands=[],y=0;
+ const text=(v,x,yy,size=11,bold=false,color='0.14 0.16 0.19')=>commands.push('BT /'+(bold?'F2':'F1')+' '+size+' Tf '+color+' rg 1 0 0 1 '+x+' '+yy+' Tm ('+encode(v)+') Tj ET');
+ const rule=(yy)=>commands.push('0.75 0.63 0.43 RG 1 w 54 '+yy+' m 558 '+yy+' l S');
+ const start=()=>{commands=[];pages.push(commands);text('CUSTOMER INCIDENT REPORT',54,744,12,true,'0.51 0.13 0.16');rule(732);y=710;};
+ const room=h=>{if(y-h<72)start();};
+ const lines=(v,size=11,bold=false,leading=15,color)=>{for(const line of wrap(v,size,bold)){room(leading);text(line,54,y,size,bold,color);y-=leading;}};
+ const field=(label,value)=>{if(value){lines(label+': '+value);}};
+ const section=(label,value)=>{room(44);y-=8;lines(label,12,true,17,'0.51 0.13 0.16');lines(value);y-=5;};
+ start();
+ lines(s.department,21,true,26);
+ y-=6;
+ field('Incident number',s.incident_number);
+ field('Incident date / time',rj528rDate(s.incident_at));
+ field('Prepared for',p.customer_name);
+ field('Service location',p.location);
+ field('Department contact',p.reply_to);
+ y-=5;
+ section('Reason for service',p.summary);
+ section('Findings',p.findings);
+ section('Actions taken',p.actions);
+ section('Recommendations / next steps',p.recommendations);
+ room(70);y-=8;rule(y);y-=20;
+ field('Approved by',s.approved_by_name);
+ field('Approved on',rj528rDate(report.approved_at));
+ field('Report revision',String(report.revision));
+ y-=8;lines('This report summarizes the service provided and is not a medical patient care record.',9,false,12);
+ const objs=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+ const kids=[];
+ for(let i=0;i<pages.length;i++){
+  commands=pages[i];rule(52);text('ReadyJake | Customer copy',54,36,9);text('Page '+(i+1)+' of '+pages.length,470,36,9);
+  const n=objs.length,body=commands.join('\n')+'\n';kids.push(n+' 0 R');
+  objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(n+1)+' 0 R >>');
+  objs.push('<< /Length '+body.length+' >>\nstream\n'+body+'endstream');
+ }
+ objs[2]='<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.join(' ')+'] >>';
+ let file='%PDF-1.4\n',offsets=[0];
+ for(let i=1;i<objs.length;i++){offsets.push(file.length);file+=i+' 0 obj\n'+objs[i]+'\nendobj\n';}
+ const xref=file.length;file+='xref\n0 '+objs.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objs.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ return new Uint8Array([...file].map(ch=>ch.charCodeAt(0)));
+}
+function rj528sDownload(report){
+ const bytes=rj528sPDF(report),s=report.snapshot;
+ const safe=v=>String(v||'').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+ a.download='ReadyJake-'+(safe(s.incident_number)||'incident')+'-customer-report-r'+report.revision+'.pdf';
+ const url=a.href;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }

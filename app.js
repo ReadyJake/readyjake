@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528u'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528v'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528u. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528v. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -84,7 +84,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8u · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8v · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -355,7 +355,7 @@ async function rj522Open(areaOverride=null){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8u. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8v. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -371,7 +371,7 @@ async function rj522Open(areaOverride=null){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8u',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8v',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -2858,6 +2858,85 @@ const rj528rFields=[
  ['customer_name','Customer / property representative',254],['customer_email','Customer email (optional; not printed)',254,'email'],['reply_to','Department contact email (optional; included on PDF)',254,'email'],['location','Service location (optional)',300],
  ['summary','Reason for service',4000,'textarea'],['findings','Findings',4000,'textarea'],['actions','Actions taken',4000,'textarea'],['recommendations','Recommendations / next steps',4000,'textarea']
 ];
+// RC528v: customer-facing fields, each explicitly reviewed before release.
+const rj528vTypes=['Fire','Medical emergency','Rescue','Hazardous material response','Alarm / investigation','Service call','Motor vehicle incident','Mutual aid','Other'];
+const rj528vGroups=[
+ ['Incident information',[
+  ['incident_type','Incident type',80,'select'],['incident_detail','Incident type / detail (optional)',254],['location','Incident location (include apartment, access or building specifics)',600],['weather','Weather conditions (optional)',600]]],
+ ['Reporting station and recipient',[
+  ['station','Station name / number',254],['officer_in_charge','Officer in charge',254],['customer_name','Customer / property representative',254],['customer_email','Customer email (optional; not printed)',254,'email'],['reply_to','Department contact email (optional; printed)',254,'email']]],
+ ['Incident description and response',[
+  ['summary','Detailed incident narrative',6000,'textarea'],['timeline','Timeline (one event per line, time | event)',6000,'textarea'],['actions','Response and actions taken',6000,'textarea']]],
+ ['Resources, damages and investigation',[
+  ['personnel_resources','Personnel count / resource summary',600,'textarea'],['vehicles_resources','Vehicles / apparatus used',600,'textarea'],['equipment_resources','Equipment used',600,'textarea'],['other_agencies','Other responding agencies',600,'textarea'],['casualties','Injuries / fatalities (non-identifying summary only)',600,'textarea'],['damage_estimate','Estimated property damage / not assessed',600,'textarea'],['preliminary_cause','Preliminary cause / undetermined',600,'textarea'],['findings','Investigation findings / observations',6000,'textarea']]],
+ ['Evidence, witnesses and follow-up',[
+  ['evidence_summary','Approved evidence references / descriptions (no private links)',2000,'textarea'],['witness_summary','Release-approved witness / involved-party summary (no third-party names or contacts)',4000,'textarea'],['recommendations','Follow-up actions and prevention recommendations',6000,'textarea'],['higher_approval','Higher-authority approval reference, if separately obtained (optional)',600]]]
+];
+const rj528vFields=rj528vGroups.flatMap(x=>x[1]);
+function rj528vDate(v,tz='UTC'){
+ if(!v)return 'Not recorded';
+ try{return new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(v))}
+ catch{return rj528rDate(v)}
+}
+function rj528vTimeline(v){
+ return String(v||'').split(/\r?\n/).filter(x=>x.trim()).map(x=>{const i=x.indexOf('|');return i<0?['',x.trim()]:[x.slice(0,i).trim(),x.slice(i+1).trim()]});
+}
+function rj528vType(c){
+ const kind=String(c.kind||'').toLowerCase();
+ if(/hazmat|hazardous|chemical/.test(kind))return 'Hazardous material response';
+ if(/rescue|extrication/.test(kind))return 'Rescue';
+ if(/motor vehicle|collision|crash|mva/.test(kind))return 'Motor vehicle incident';
+ if(/alarm|odor|investigat/.test(kind))return 'Alarm / investigation';
+ if(/fire/.test(kind))return 'Fire';
+ if(/medical|ems/.test(kind))return 'Medical emergency';
+ if(/mutual aid/.test(kind))return 'Mutual aid';
+ return '';
+}
+function rj528vRecordedTimeline(ctx){
+ const events=[];if(ctx.incident_at)events.push([ctx.incident_at,'Incident recorded / dispatch reference']);
+ for(const m of ctx.metrics||[]){const service=m.service==='ems'?'EMS':'Fire';for(const [key,label] of [['dispatched_at','Dispatched'],['signon_at','First sign-on'],['apparatus_at','First apparatus responding'],['scene_at','First on scene'],['clear_at','Last clear scene'],['available_at','Available']])if(m[key])events.push([m[key],service+' — '+label]);}
+ return events.sort((a,b)=>Date.parse(a[0])-Date.parse(b[0])).map(([at,title])=>rj528vDate(at,ctx.timezone)+' | '+title).join('\n').slice(0,6000);
+}
+function rj528vMeta(ctx){return {department:ctx.department,incident_number:ctx.incident_number,run_number:ctx.run_number??null,incident_at:ctx.incident_at,timezone:ctx.timezone}}
+function rj528vContent(p,s,approvedAt,revision){
+ const none=v=>String(v||'').trim()||'Not recorded';
+ const groups1=[
+  ['Incident information',[[['Dispatch incident number',s.incident_number],['Department run number',s.run_number||'Not assigned']],[['Incident date and time',rj528vDate(s.incident_at,s.timezone)],['Incident type',[p.incident_type,p.incident_detail].filter(Boolean).join(' / ')]],[['Incident location',p.location],['Weather conditions',none(p.weather)]]]],
+  ['Reporting station and recipient',[[['Station / unit',none(p.station)],['Officer in charge',none(p.officer_in_charge)]],[['Prepared for',p.customer_name],['Department contact',none(p.reply_to)]]]],
+  ['Incident description',none(p.summary)],['Incident timeline',rj528vTimeline(p.timeline),'timeline'],['Response and actions taken',none(p.actions)]
+ ];
+ const groups2=[
+  ['Equipment and resource usage',[[['Personnel',none(p.personnel_resources)],['Vehicles',none(p.vehicles_resources)]],[['Equipment',none(p.equipment_resources)],['Other agencies',none(p.other_agencies)]]]],
+  ['Casualties and property damage',[[['Injuries / fatalities',none(p.casualties)],['Estimated damage',none(p.damage_estimate)]]]],
+  ['Investigation findings','Preliminary cause: '+none(p.preliminary_cause)+'\n\n'+none(p.findings)],
+  ['Supporting evidence',none(p.evidence_summary)],
+  ['Witness and involved-party information',none(p.witness_summary)],
+  ['Follow-up and recommendations',none(p.recommendations)],
+  ['Officer signature and approval',[[['Officer in charge (as reported)',none(p.officer_in_charge)],['Electronically approved by',approvedAt?none(s.approved_by_name):'Pending approval']],[['Approval date and time',approvedAt?rj528vDate(approvedAt,s.timezone):'Pending approval'],['Report revision',revision?String(revision):'Preview']],[['Higher authority reference',none(p.higher_approval)],['Approval status',approvedAt?'Approved customer copy':'Draft preview']]]]
+ ];
+ return [groups1,groups2];
+}
+function rj528vCard(parent,p,s,approvedAt,revision){
+ const box=el('article','',parent);box.className='rj528r-report rj528v-report';
+ const pages=rj528vContent(p,s,approvedAt,revision);
+ for(let i=0;i<pages.length;i++){
+  const part=el('div','',box);part.className='rj528v-part';
+  el('h2',i===0?s.department:'Incident findings & disposition',part);
+  el('p',i===0?'Customer incident report':'Customer incident report · '+(s.run_number||s.incident_number),part);
+  for(const [title,value,kind] of pages[i]){
+   el('h4',title,part);
+   if(kind==='timeline'){
+    if(!value.length){el('p','Not recorded',part);continue;}
+    const table=el('table','',part);table.className='rj528v-table';const head=el('tr','',table);el('th','Time',head);el('th','Event',head);for(const [time,event] of value){const tr=el('tr','',table);el('td',time||'—',tr);el('td',event,tr);}
+   }else if(Array.isArray(value)){
+    const grid=el('div','',part);grid.className='rj528v-grid';for(const row of value)for(const [label,text] of row){const cell=el('div','',grid);el('small',label,cell);el('p',text||'Not recorded',cell);}
+   }else{el('p',value,part).className='rj528r-narrative';}
+  }
+ }
+ el('p','This report summarizes the service provided and is not a medical patient care record. Third-party confidential information and restricted evidence are not included.',box).className='rj528v-note';
+ return box;
+}
+
 function rj528rEligible(c){return !c.cancelled&&['fire','both'].includes(rjCallCategory(c))}
 function rj528rDate(v){return new Date(v).toISOString().replace('T',' ').slice(0,16)+' UTC'}
 function rj528rReportCard(parent,p,s,approvedAt){
@@ -2882,8 +2961,8 @@ async function rj528rWorkspace(d,c,host){
  const actor=user?.id;
  const valid=()=>!rj520Leaving&&current===d&&user?.id===actor&&page==='customerReports'&&host.isConnected&&can(d,'attendance')&&rj528rEligible(c);
  if(!valid())throw Error('Fire service report requires authorized incident officer access.');
- const get=()=>query(db.rpc('rj528r_get',{d,c:c.id}));
- let report=await get();
+ const get=()=>query(db.rpc('rj528v_get',{d,c:c.id}));
+ let [report,context]=await Promise.all([get(),query(db.rpc('rj528v_context',{d,c:c.id}))]);
  if(!valid())return;
  const section=el('div','',host);section.className='rj528r-workspace';
  const state=el('p','',section);state.setAttribute('role','status');
@@ -2894,29 +2973,40 @@ async function rj528rWorkspace(d,c,host){
   content.replaceChildren();
   const status=report?.status||'draft';state.textContent=status==='draft'?'Draft — approval required for PDF':'Approved — ready to download';
   if(status==='draft'){
-   el('p','Write a customer-facing summary separately from the internal incident record. Do not include patient identifiers, medical details, responder personal information, dispatch logs, or confidential investigative information.',content);
-   const fields={};const form=el('div','',content);
-   for(const [k,label,max,type] of rj528rFields){const l=el('label',label,form);const input=el(type==='textarea'?'textarea':'input','',l);if(type!=='textarea')input.type=type||'text';else input.rows=4;input.maxLength=max;input.value=report?.payload?.[k]||'';fields[k]=input}
-   const payload=()=>Object.fromEntries(rj528rFields.map(([k])=>[k,fields[k].value.trim()]));
+   el('p','Customer-release information only. Do not include patient details, third-party contact information, confidential witness statements, restricted evidence or private links. Enter unknown or not applicable rather than guessing.',content);
+   const info=el('div','',content);el('p','Dispatch incident #: '+context.incident_number,info);el('p','Department run #: '+(context.run_number||'Not assigned'),info);el('p','Incident date / time: '+rj528vDate(context.incident_at,context.timezone),info);
+   const fields={},form=el('div','',content);
+   for(const [group,defs] of rj528vGroups){
+    const panel=el('details','',form);panel.className='rj528v-fields';el('summary',group,panel);panel.open=group==='Incident information'||group==='Reporting station and recipient';
+    for(const [k,label,max,type] of defs){
+     const l=el('label',label,panel);let input;
+     if(type==='select'){input=el('select','',l);el('option','Choose incident type',input).value='';for(const t of rj528vTypes)el('option',t,input).value=t;}
+     else{input=el(type==='textarea'?'textarea':'input','',l);if(type==='textarea')input.rows=4;else input.type=type||'text';input.maxLength=max;}
+     input.value=report?.payload?.[k]??(k==='incident_type'?rj528vType(c):'');fields[k]=input;
+     if(k==='timeline')button('Use recorded response times',panel,async()=>{if(!valid())return;if(input.value.trim()&&!confirm('Replace the current timeline with recorded incident response times?'))return;try{context=await query(db.rpc('rj528v_context',{d,c:c.id}));if(valid()){input.value=rj528vRecordedTimeline(context);input.dispatchEvent(new Event('input'));}}catch(e){throw Error('Unable to load recorded response times: '+e.message);}});
+    }
+   }
+   const payload=()=>({report_format:'expanded_v1',...Object.fromEntries(rj528vFields.map(([k])=>[k,fields[k].value.trim()]))});
    const validEmail=v=>/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(v);
-   function check(p,approval){if((p.customer_email&&!validEmail(p.customer_email))||(p.reply_to&&!validEmail(p.reply_to)))throw Error('Enter a single valid email address in each email field.');if(approval&&['customer_name','summary','findings','actions','recommendations'].some(k=>!p[k]))throw Error('Complete the recipient, reason for service, findings, actions and recommendations. Enter Not applicable where appropriate.')}
-   const preview=el('div','',content);let reviewed=null;let approve;
-   const invalidate=()=>{reviewed=null;preview.replaceChildren();if(approve)approve.disabled=true;};
+   function check(p,approval){if((p.customer_email&&!validEmail(p.customer_email))||(p.reply_to&&!validEmail(p.reply_to)))throw Error('Enter a single valid email address in each email field.');if(approval){const required=['incident_type','location','station','officer_in_charge','customer_name','summary','findings','actions','recommendations'];const missing=required.filter(k=>!p[k]);if(missing.length){for(const k of missing)fields[k].closest('details').open=true;throw Error('Complete: '+missing.map(k=>rj528vFields.find(f=>f[0]===k)[1]).join(', '));}}}
+   const preview=el('div','',content);let reviewed=null,reviewedContext=null;let approve;
+   const invalidate=()=>{reviewed=null;reviewedContext=null;preview.replaceChildren();if(approve)approve.disabled=true;};
    for(const f of Object.values(fields))f.addEventListener('input',invalidate);
    const actions=el('div','',content);actions.className='rj528r-actions';
    let busy=false;
    const execute=async(fn)=>{if(busy||!valid())return;busy=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;try{await fn()}finally{busy=false;if(actions.isConnected){for(const b of actions.querySelectorAll('button'))b.disabled=false;approve.disabled=!reviewed;}}};
-   button('Save draft',actions,()=>execute(async()=>{const p=payload();check(p,false);report=await query(db.rpc('rj528r_save',{d,c:c.id,expected:report?.revision||0,p,approve:false}));if(valid()){draw();state.textContent='Draft saved — approval required for PDF';}}));
-   button('Preview customer report',actions,()=>{if(busy||!valid())return;const p=payload();check(p,true);reviewed=JSON.stringify(p);preview.replaceChildren();el('h3','Review before approval',preview);if(p.customer_email)el('p','Optional customer email (not printed): '+p.customer_email,preview);
-    rj528rReportCard(preview,p,{department:depts.find(x=>x.id===d)?.name||'Department',incident_number:c.incident_number,run_number:c.run_number,incident_at:c.started_at},null);approve.disabled=false;});
-   approve=button('Approve report',actions,()=>execute(async()=>{const p=payload();check(p,true);if(reviewed!==JSON.stringify(p))throw Error('Preview the current report before approval.');if(!confirm('Approve this customer incident report for '+p.customer_name+'? Confirm the recipient is authorized and the content contains no confidential or patient information. Approval makes the customer PDF available for manual sharing.'))return;report=await query(db.rpc('rj528r_save',{d,c:c.id,expected:report?.revision||0,p,approve:true}));if(valid())draw();}));approve.disabled=true;
+   button('Save draft',actions,()=>execute(async()=>{const p=payload();check(p,false);report=await query(db.rpc('rj528v_save',{d,c:c.id,expected:report?.revision||0,p,approve:false,reviewed_context:null}));if(valid()){draw();state.textContent='Draft saved — approval required for PDF';}}));
+   button('Preview customer report',actions,()=>execute(async()=>{const p=payload();check(p,true);const fresh=await query(db.rpc('rj528v_context',{d,c:c.id}));if(!valid())return;if(JSON.stringify(payload())!==JSON.stringify(p))throw Error('Report changed during preview. Preview it again.');
+    context=fresh;reviewedContext=rj528vMeta(fresh);reviewed=JSON.stringify(p);preview.replaceChildren();el('h3','Review before approval',preview);if(p.customer_email)el('p','Optional customer email (not printed): '+p.customer_email,preview);
+    rj528vCard(preview,p,reviewedContext,null,null);approve.disabled=false;}));
+   approve=button('Approve report',actions,()=>execute(async()=>{const p=payload();check(p,true);if(reviewed!==JSON.stringify(p)||!reviewedContext)throw Error('Preview the current report before approval.');if(!confirm('Electronically approve this report under your own signed-in officer account for '+p.customer_name+'? Confirm the recipient is authorized, the incident information is accurate and there is no confidential or patient information.'))return;report=await query(db.rpc('rj528v_save',{d,c:c.id,expected:report?.revision||0,p,approve:true,reviewed_context:reviewedContext}));if(valid())draw();}));approve.disabled=true;
    return;
   }
   const p=report.payload,s=report.snapshot;
   if(!p||!s)throw Error('Approved report content unavailable');
   if(p.customer_email)el('p','Optional customer email (not printed): '+p.customer_email,content);
-  const card=rj528rReportCard(content,p,s,report.approved_at);
-  el('p','Report revision: '+report.revision,card);
+  const expanded=s.format==='expanded_v1';const card=expanded?rj528vCard(content,p,s,report.approved_at,report.revision):rj528rReportCard(content,p,s,report.approved_at);
+  if(!expanded)el('p','Report revision: '+report.revision,card);
   if(report.first_attempt_at)el('p','Previous email attempt recorded. This release does not send email or verify delivery.',content);
   el('p','Download the approved customer copy and share it manually using your department’s approved process.',content);
   const action=el('div','',content);action.className='rj528r-actions';
@@ -2962,6 +3052,47 @@ function rj528sPDF(report){
  const lines=(v,size=11,bold=false,leading=15,color)=>{for(const line of wrap(v,size,bold)){room(leading);text(line,54,y,size,bold,color);y-=leading;}};
  const field=(label,value)=>{if(value){lines(label+': '+value);}};
  const section=(label,value)=>{room(44);y-=8;lines(label,12,true,17,'0.51 0.13 0.16');lines(value);y-=5;};
+ if(s.format==='expanded_v1'){
+  const dark='0.14 0.16 0.19',red='0.51 0.13 0.16',muted='0.35 0.38 0.42';
+  const rect=(x,top,w,h)=>commands.push('0.973 0.957 0.926 rg 0.85 0.83 0.79 RG 0.5 w '+x+' '+(top-h)+' '+w+' '+h+' re B');
+  const h4=label=>{y-=10;text(label,54,y,12,true,red);y-=16;};
+  const gridRow=(row,draw=true)=>{
+   const cols=row.map(([label,val])=>({label:wrap(label,8.5,true,234),value:wrap(val||'Not recorded',10.5,false,234)}));
+   const h=Math.max(...cols.map(x=>x.label.length*11+x.value.length*14+14));
+   if(!draw)return h;
+   room(h);for(let j=0;j<cols.length;j++){const x=54+j*252,col=cols[j];rect(x,y,252,h);let yy=y-12;for(const l of col.label){text(l,x+8,yy,8.5,true,muted);yy-=11;}for(const v of col.value){text(v,x+8,yy-2,10.5,false,dark);yy-=14;}}y-=h;return h;
+  };
+  const timelineHead=()=>{rect(54,y,158,19);rect(212,y,346,19);text('Time',62,y-13,9,true,muted);text('Event',220,y-13,9,true,muted);y-=19;};
+  const timeline=(rows)=>{
+   if(!rows.length){lines('Not recorded',10.5,false,14);return;}
+   room(36);timelineHead();
+   for(const [time,event] of rows){
+    const left=wrap(time||'—',10,false,142),right=wrap(event||'—',10,false,330),count=Math.max(left.length,right.length);
+    let at=0;while(at<count){
+     if(y-25<72){start();timelineHead();}
+     const take=Math.min(count-at,Math.max(1,Math.floor((y-72-10)/14))),h=take*14+10;
+     for(let i=0;i<take;i++){if(left[at+i]!==undefined)text(left[at+i],62,y-13-i*14,10);if(right[at+i]!==undefined)text(right[at+i],220,y-13-i*14,10);}
+     y-=h;commands.push('0.85 0.83 0.79 RG 0.5 w 54 '+y+' m 558 '+y+' l S');at+=take;
+    }
+   }
+  };
+  const groups=rj528vContent(p,s,report.approved_at,report.revision);
+  start();
+  for(let i=0;i<groups.length;i++){
+   if(i)start();
+   lines(i===0?s.department:'Incident findings & disposition',21,true,26);
+   lines(i===0?'Customer incident report':'Customer incident report · '+(s.run_number||s.incident_number),12,true,17,red);y-=4;
+   for(const [title,value,kind] of groups[i]){
+    const needed=Array.isArray(value)&&kind!=='timeline'&&value.length?gridRow(value[0],false)+32:48;
+    room(needed);h4(title);
+    if(kind==='timeline')timeline(value);
+    else if(Array.isArray(value))for(const row of value)gridRow(row);
+    else lines(value,10.5,false,14);
+    y-=5;
+   }
+  }
+  y-=14;lines('This report summarizes the service provided and is not a medical patient care record. Third-party confidential information and restricted evidence are not included.',9,false,12,muted);
+ }else{
  start();
  lines(s.department,21,true,26);
  y-=6;
@@ -2981,6 +3112,7 @@ function rj528sPDF(report){
  field('Approved on',rj528rDate(report.approved_at));
  field('Report revision',String(report.revision));
  y-=8;lines('This report summarizes the service provided and is not a medical patient care record.',9,false,12);
+ }
  const objs=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
  const kids=[];
  for(let i=0;i<pages.length;i++){

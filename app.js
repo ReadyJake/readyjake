@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528t'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528u'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528t. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528u. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -84,7 +84,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8t · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.8u · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -355,7 +355,7 @@ async function rj522Open(areaOverride=null){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8t. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.8u. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -371,7 +371,7 @@ async function rj522Open(areaOverride=null){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8t',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8u',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -1275,7 +1275,7 @@ async function loadCalls(reportYear){
   el('p',`${active.length} logged incidents · ${mine.length} attended by you · ${durationText(mine.reduce((s,x)=>s+(x.minutes||0),0))} recorded response time`,out);
   if(calls.length===1000)el('p','Showing up to 1,000 incidents; totals may be incomplete.',out);
   const search=personnelField(out,'Search incident number, run number or type','');const count=el('p','',out);const cards=el('div','',out);const apply=()=>{let shown=0;for(const card of cards.children){const cat=card.dataset.category;card.hidden=!(filter.value==='all'||cat===filter.value||(cat==='both'&&['fire','ems'].includes(filter.value)))||!card.dataset.search.includes(search.value.trim().toLowerCase());if(!card.hidden)shown++;}count.textContent=shown+' matching incident(s)';filter.dataset.serviceAccent=filter.value;};search.oninput=apply;filter.onchange=apply;
-  for(const c of calls){const card=el('section','',cards);card.dataset.category=rjCallCategory(c);card.dataset.search=[c.incident_number,c.run_number,c.kind,rjCallCategoryLabel(c)].join(' ').toLowerCase();card.dataset.callId=c.id;el('h3',c.incident_number+' · '+c.kind,card);el('p','Run: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),card);el('p',new Date(c.started_at).toLocaleString()+(c.ended_at?' – '+new Date(c.ended_at).toLocaleString():'')+(c.cancelled?' · Cancelled':''),card);const own=entries.find(x=>x.call_id===c.id), sub=submissions.find(x=>x.call_id===c.id);el('p',own?`Your attendance: Verified · ${own.assignment} · ${own.minutes===null?'Time unknown':durationText(own.minutes)}`:sub?.status==='pending'?`Your attendance: Pending officer review · ${sub.assignment} · ${sub.minutes??'Unknown'} min`:sub?.status==='denied'?'Your attendance: Denied — you may resubmit':'No personal attendance recorded',card);
+  for(const c of calls){const card=el('section','',cards);card.dataset.category=rjCallCategory(c);card.dataset.search=[c.incident_number,c.run_number,c.kind,rjCallCategoryLabel(c)].join(' ').toLowerCase();card.dataset.callId=c.id;el('h3',c.incident_number+' · '+c.kind,card);el('p','Department run #: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),card);el('p',new Date(c.started_at).toLocaleString()+(c.ended_at?' – '+new Date(c.ended_at).toLocaleString():'')+(c.cancelled?' · Cancelled':''),card);const own=entries.find(x=>x.call_id===c.id), sub=submissions.find(x=>x.call_id===c.id);el('p',own?`Your attendance: Verified · ${own.assignment} · ${own.minutes===null?'Time unknown':durationText(own.minutes)}`:sub?.status==='pending'?`Your attendance: Pending officer review · ${sub.assignment} · ${sub.minutes??'Unknown'} min`:sub?.status==='denied'?'Your attendance: Denied — you may resubmit':'No personal attendance recorded',card);
    const actions=el('div','',card);actions.className='rj-incident-actions';
    if(clinicalIds.has(c.id))button('Confidential EMS report · TEST',actions,()=>rjOpenIncidentWindow('Confidential EMS patient care report — TEST ONLY',d,c,h=>rjPCRWorkspace(d,c,h)));
    if(manage)button('View incident',actions,()=>rjOpenIncidentWindow('Incident record',d,c,h=>rjIncidentView(d,c,h,render)));
@@ -1290,7 +1290,12 @@ async function loadCalls(reportYear){
 }
 async function callForm(d,c,host){host.querySelector('.call-form')?.remove();const f=el('section','',host);f.className='call-form';el('h3',c?'Edit incident':'Add incident',f);
  const local=v=>{const x=new Date(v);return new Date(x.getTime()-x.getTimezoneOffset()*60000).toISOString().slice(0,16)};
- const numbers=el('div','',f);numbers.className='rj-number-fields';const num=personnelField(numbers,'Incident number',c?.incident_number||''),run=personnelField(numbers,'Run number',c?.run_number||'');run.maxLength=80;const classification=el('select','',el('label','Call classification',f));for(const [v,t] of [['','Automatic (WORF / WORM)'],['fire','Fire'],['ems','EMS'],['both','Fire + EMS'],['unclassified','Unclassified']]){const o=el('option',t,classification);o.value=v;}classification.value=c?.call_category||'';const auto=el('p','',f);const showAuto=()=>{const info={incident_number:num.value,call_category:classification.value,dispatch_category:c?.dispatch_category};auto.textContent='Effective classification: '+rjCallCategoryLabel(info);const dialog=f.closest('dialog.rj-incident-window');if(dialog)dialog.dataset.serviceAccent=rjCallCategory(info);};num.oninput=showAuto;classification.onchange=showAuto;showAuto();const kind=personnelField(f,'Incident type (e.g. fire, EMS, mutual aid)',c?.kind||''),start=personnelField(f,'Incident date and time',local(c?.started_at||Date.now()),'datetime-local'),end=personnelField(f,'Clear time (optional)',c?.ended_at?local(c.ended_at):'','datetime-local');
+ const numbers=el('div','',f);numbers.className='rj-number-fields';const num=personnelField(numbers,'Dispatch incident number',c?.incident_number||''),run=personnelField(numbers,'Department run number',c?.run_number||'');run.maxLength=80;const classification=el('select','',el('label','Call classification',f));for(const [v,t] of [['','Automatic (WORF / WORM)'],['fire','Fire'],['ems','EMS'],['both','Fire + EMS'],['unclassified','Unclassified']]){const o=el('option',t,classification);o.value=v;}classification.value=c?.call_category||'';const auto=el('p','',f);const showAuto=()=>{const info={incident_number:num.value,call_category:classification.value,dispatch_category:c?.dispatch_category};auto.textContent='Effective classification: '+rjCallCategoryLabel(info);const dialog=f.closest('dialog.rj-incident-window');if(dialog)dialog.dataset.serviceAccent=rjCallCategory(info);};num.oninput=showAuto;classification.onchange=showAuto;showAuto();const kind=personnelField(f,'Incident type (e.g. fire, EMS, mutual aid)',c?.kind||''),start=personnelField(f,'Incident date and time',local(c?.started_at||Date.now()),'datetime-local'),end=personnelField(f,'Clear time (optional)',c?.ended_at?local(c.ended_at):'','datetime-local');
+ const runHint=el('p','',f);runHint.className='muted';
+ let runPolicy=null;try{runPolicy=await query(db.rpc('rj528u_policy',{d}));}catch(e){runHint.textContent='Automatic numbering settings unavailable; server numbering rules still apply.';}
+ if(current!==d||!f.isConnected)return;
+ if(runPolicy){const updateRunField=()=>{const date=rj528uLocalDate(start.value?new Date(start.value):null,runPolicy.timezone);const managed=!!date&&date>=runPolicy.start_date;run.readOnly=managed;runHint.textContent=managed?'Automatic department numbering — assigned by ReadyJake when the incident qualifies.':'Historical/manual run number before the configured activation date.';};start.addEventListener('change',updateRunField);updateRunField();}
+
  let latest=null, report, agency, officer, leNumber;
  if(c&&!c.cancelled){const versions=await query(db.rpc('rj_incident_narrative_list',{c:c.id}));if(current!==d||!f.isConnected)return;latest=versions[0]||null;
  el('h3','On-scene report',f);el('p','Arrival conditions, actions taken, findings, disposition and officer notes. Do not include patient identifiers or medical details.',f);
@@ -1511,7 +1516,7 @@ function renderMemberSetup(){
  button('Install on your phone (optional)',root,()=>rj528kOpenInfoDialog('installGuide'));
 }
 async function setupCount(table,d,filter){try{let q=db.from(table).select('id',{count:'exact',head:true}).eq('department_id',d);if(filter)q=filter(q);let {count,error}=await q;if(error)throw error;return count;}catch{return null;}}
-async function renderDepartmentSetup(id,d,mods,ranks,types,roster){const enabled=k=>mods.some(x=>x.module===k&&x.enabled);const [apparatus,requirements,displays]=await Promise.all([enabled('apparatus')?setupCount('rj_apparatus',id,q=>q.neq('status','Retired')):null,enabled('training_records')?setupCount('rj_training_requirements',id,q=>q.eq('active',true)):null,enabled('calls')?setupCount('rj_station_displays',id,q=>q.eq('revoked',false)):null]);if(current!==id||!members.some(m=>m.department_id===id&&m.status==='active'&&m.role==='admin'))return;const root=clear('setupBody'),panel=$('setupAssistant');panel.hidden=false;const launch=el('div','',root);launch.className='rj518-actions';button('Beta II pilot checklist ›',launch,()=>rj523Open(id));button('Bulk data imports ›',launch,()=>rj518Open(id));button('Department data exports ›',launch,()=>rj521Open(id));rj519AdminPanel(root,id);const contact=el('details','',root);el('summary','Department contact information',contact);const body=el('div','',contact);contact.addEventListener('toggle',()=>{if(contact.open&&current===id&&page==='admin')void rj518Contact(id,body);});el('p','Verified department: '+d.name+' · '+d.state+' · District: '+(d.district_key||'Not configured')+'. District affiliation is managed by ReadyJake administration.',root);const adminJump=async target=>{page='admin';view();setupJump(target)};const moduleJump=async key=>{page='home';view();const tile=[...$('tiles').querySelectorAll('button')].find(b=>b.textContent===labels[key]);if(tile)tile.click();};const countStatus=(on,n)=>!on?'Optional · module disabled':n===null?'Unable to check':n>0?'Complete':'Not configured';const rows=[['Department registration',d.verified?'Complete':'Awaiting verification'],['Department code',d.code?'Complete':'Recommended','Edit',()=>adminJump('deptCode')],['Choose modules',mods.some(x=>x.enabled)?'Complete':'Choose enabled modules','Configure',()=>adminJump('moduleList')],['Rank structure',ranks.some(r=>!r.archived)?'Complete':'Add department ranks','Configure',()=>adminJump('ranks')],['EMS certification types',types.some(r=>!r.archived)?'Complete':'Optional · configure as needed','Configure',()=>adminJump('types')],['Membership and officer permissions',roster.filter(x=>x.status==='active').length>1?'Complete':'Invite members and review access','Review',()=>adminJump('roster')],['Apparatus records',countStatus(enabled('apparatus'),apparatus),enabled('apparatus')?'Open':null,()=>moduleJump('apparatus')],['Training requirements',countStatus(enabled('training_records'),requirements),enabled('training_records')?'Open':null,()=>moduleJump('training_records')],['Station displays',countStatus(enabled('calls'),displays),enabled('calls')?'Manage':null,()=>{page='admin';view();setupJump('stationControls');$('stationControls').querySelector('button')?.click()}]];let done=rows.filter(r=>r[1]==='Complete').length;let applicable=rows.filter(r=>!r[1].startsWith('Optional')).length;el('p',`${done} of ${applicable} applicable setup checks complete. Optional steps do not prevent use.`,root);const track=el('div','',root);track.className='setup-track';const fill=el('div','',track);fill.className='setup-fill';fill.style.width=`${applicable?done/applicable*100:0}%`;for(const r of rows)setupLine(root,...r);el('p','Invite firefighters using the secure ReadyJake registration link below. They request membership in your department, then an administrator approves their request. This link does not grant membership.',root);rj523CopyInvite(root,d);}
+async function renderDepartmentSetup(id,d,mods,ranks,types,roster){const enabled=k=>mods.some(x=>x.module===k&&x.enabled);const [apparatus,requirements,displays]=await Promise.all([enabled('apparatus')?setupCount('rj_apparatus',id,q=>q.neq('status','Retired')):null,enabled('training_records')?setupCount('rj_training_requirements',id,q=>q.eq('active',true)):null,enabled('calls')?setupCount('rj_station_displays',id,q=>q.eq('revoked',false)):null]);if(current!==id||!members.some(m=>m.department_id===id&&m.status==='active'&&m.role==='admin'))return;const root=clear('setupBody'),panel=$('setupAssistant');panel.hidden=false;const launch=el('div','',root);launch.className='rj518-actions';button('Beta II pilot checklist ›',launch,()=>rj523Open(id));button('Bulk data imports ›',launch,()=>rj518Open(id));button('Department data exports ›',launch,()=>rj521Open(id));rj519AdminPanel(root,id);if(enabled('calls'))rj528uAdminPanel(root,id);const contact=el('details','',root);el('summary','Department contact information',contact);const body=el('div','',contact);contact.addEventListener('toggle',()=>{if(contact.open&&current===id&&page==='admin')void rj518Contact(id,body);});el('p','Verified department: '+d.name+' · '+d.state+' · District: '+(d.district_key||'Not configured')+'. District affiliation is managed by ReadyJake administration.',root);const adminJump=async target=>{page='admin';view();setupJump(target)};const moduleJump=async key=>{page='home';view();const tile=[...$('tiles').querySelectorAll('button')].find(b=>b.textContent===labels[key]);if(tile)tile.click();};const countStatus=(on,n)=>!on?'Optional · module disabled':n===null?'Unable to check':n>0?'Complete':'Not configured';const rows=[['Department registration',d.verified?'Complete':'Awaiting verification'],['Department code',d.code?'Complete':'Recommended','Edit',()=>adminJump('deptCode')],['Choose modules',mods.some(x=>x.enabled)?'Complete':'Choose enabled modules','Configure',()=>adminJump('moduleList')],['Rank structure',ranks.some(r=>!r.archived)?'Complete':'Add department ranks','Configure',()=>adminJump('ranks')],['EMS certification types',types.some(r=>!r.archived)?'Complete':'Optional · configure as needed','Configure',()=>adminJump('types')],['Membership and officer permissions',roster.filter(x=>x.status==='active').length>1?'Complete':'Invite members and review access','Review',()=>adminJump('roster')],['Apparatus records',countStatus(enabled('apparatus'),apparatus),enabled('apparatus')?'Open':null,()=>moduleJump('apparatus')],['Training requirements',countStatus(enabled('training_records'),requirements),enabled('training_records')?'Open':null,()=>moduleJump('training_records')],['Station displays',countStatus(enabled('calls'),displays),enabled('calls')?'Manage':null,()=>{page='admin';view();setupJump('stationControls');$('stationControls').querySelector('button')?.click()}]];let done=rows.filter(r=>r[1]==='Complete').length;let applicable=rows.filter(r=>!r[1].startsWith('Optional')).length;el('p',`${done} of ${applicable} applicable setup checks complete. Optional steps do not prevent use.`,root);const track=el('div','',root);track.className='setup-track';const fill=el('div','',track);fill.className='setup-fill';fill.style.width=`${applicable?done/applicable*100:0}%`;for(const r of rows)setupLine(root,...r);el('p','Invite firefighters using the secure ReadyJake registration link below. They request membership in your department, then an administrator approves their request. This link does not grant membership.',root);rj523CopyInvite(root,d);}
 
 async function loadTreasurer(d,host){
  const manager=can(d,'treasurer');const rows=await query(db.from('rj_treasurer_reports').select('*').eq('department_id',d).order('period_end',{ascending:false}));if(current!==d||page!=='treasurer')return;
@@ -2059,7 +2064,7 @@ async function dispatchDetails(d,c,card,render){
 }
 
 async function rjIncidentView(d,c,card,render){
- card.querySelector('.incident-view')?.remove();const host=el('section','',card);host.className='incident-view';el('h3','Incident record',host);el('p',c.incident_number+' · '+c.kind,host);el('p','Run: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),host);el('p',new Date(c.started_at).toLocaleString()+(c.ended_at?' – '+new Date(c.ended_at).toLocaleString():''),host);
+ card.querySelector('.incident-view')?.remove();const host=el('section','',card);host.className='incident-view';el('h3','Incident record',host);el('p',c.incident_number+' · '+c.kind,host);el('p','Department run #: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),host);el('p',new Date(c.started_at).toLocaleString()+(c.ended_at?' – '+new Date(c.ended_at).toLocaleString():''),host);
  const [versions,rows,roster]=await Promise.all([query(db.rpc('rj_incident_narrative_list',{c:c.id})),query(db.from('rj_call_attendance').select('*').eq('call_id',c.id)),query(db.rpc('rj_call_roster',{d}))]);if(current!==d||!host.isConnected)return;
  el('h3','Verified responders',host);for(const r of rows)el('p',(r.identity_at_record||roster.find(x=>x.user_id===r.user_id)?.display_name||'Former member')+' · '+r.assignment+' · '+(r.minutes??'Unknown')+' min',host);if(!rows.length)el('p','No verified responders yet.',host);
  if(!c.cancelled)button('Manage / approve attendance',host,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));
@@ -2858,7 +2863,7 @@ function rj528rDate(v){return new Date(v).toISOString().replace('T',' ').slice(0
 function rj528rReportCard(parent,p,s,approvedAt){
  const box=el('article','',parent);box.className='rj528r-report';
  el('h2',s.department,box);el('h3','Customer Incident Report',box);
- el('p','Incident: '+s.incident_number+' · '+rj528rDate(s.incident_at),box);
+ el('p','Dispatch incident #: '+s.incident_number+' · '+rj528rDate(s.incident_at),box);el('p','Department run #: '+(s.run_number||'Not assigned'),box);
  el('p','Prepared for: '+p.customer_name,box);if(p.location)el('p','Service location: '+p.location,box);if(p.reply_to)el('p','Department contact: '+p.reply_to,box);
  for(const [k,label] of rj528rFields.slice(4)){el('h4',label,box);const text=el('p',p[k],box);text.className='rj528r-narrative'}
  if(approvedAt){el('p','Approved by: '+s.approved_by_name,box);el('p','Approved: '+rj528rDate(approvedAt),box)}else el('p','PREVIEW — not yet approved',box);
@@ -2903,7 +2908,7 @@ async function rj528rWorkspace(d,c,host){
    const execute=async(fn)=>{if(busy||!valid())return;busy=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;try{await fn()}finally{busy=false;if(actions.isConnected){for(const b of actions.querySelectorAll('button'))b.disabled=false;approve.disabled=!reviewed;}}};
    button('Save draft',actions,()=>execute(async()=>{const p=payload();check(p,false);report=await query(db.rpc('rj528r_save',{d,c:c.id,expected:report?.revision||0,p,approve:false}));if(valid()){draw();state.textContent='Draft saved — approval required for PDF';}}));
    button('Preview customer report',actions,()=>{if(busy||!valid())return;const p=payload();check(p,true);reviewed=JSON.stringify(p);preview.replaceChildren();el('h3','Review before approval',preview);if(p.customer_email)el('p','Optional customer email (not printed): '+p.customer_email,preview);
-    rj528rReportCard(preview,p,{department:depts.find(x=>x.id===d)?.name||'Department',incident_number:c.incident_number,incident_at:c.started_at},null);approve.disabled=false;});
+    rj528rReportCard(preview,p,{department:depts.find(x=>x.id===d)?.name||'Department',incident_number:c.incident_number,run_number:c.run_number,incident_at:c.started_at},null);approve.disabled=false;});
    approve=button('Approve report',actions,()=>execute(async()=>{const p=payload();check(p,true);if(reviewed!==JSON.stringify(p))throw Error('Preview the current report before approval.');if(!confirm('Approve this customer incident report for '+p.customer_name+'? Confirm the recipient is authorized and the content contains no confidential or patient information. Approval makes the customer PDF available for manual sharing.'))return;report=await query(db.rpc('rj528r_save',{d,c:c.id,expected:report?.revision||0,p,approve:true}));if(valid())draw();}));approve.disabled=true;
    return;
   }
@@ -2960,7 +2965,8 @@ function rj528sPDF(report){
  start();
  lines(s.department,21,true,26);
  y-=6;
- field('Incident number',s.incident_number);
+ field('Dispatch incident #',s.incident_number);
+ field('Department run #',s.run_number||'Not assigned');
  field('Incident date / time',rj528rDate(s.incident_at));
  field('Prepared for',p.customer_name);
  field('Service location',p.location);
@@ -3034,7 +3040,7 @@ async function rj528tOpen(d){
   for(const c of found.slice(0,shownLimit)){
    const card=el('section','',cards);card.dataset.category=rjCallCategory(c);
    el('h3',c.incident_number+' · '+c.kind,card);
-   el('p','Run: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),card);
+   el('p','Department run #: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),card);
    el('p',new Date(c.started_at).toLocaleString(),card);
    button('Open customer report',card,()=>{if(!valid())return;return rjOpenIncidentWindow('Customer incident report',d,c,h=>rj528rWorkspace(d,c,h),'customerReports')});
   }
@@ -3067,4 +3073,47 @@ async function rj528tOpen(d){
  // Move refresh above the results.
  container.insertBefore(container.lastElementChild,status);
  await load();
+}
+
+
+// RC528u: each department independently elects and configures its numbering policy.
+function rj528uLocalDate(value,tz){
+ if(!value||!Number.isFinite(value.getTime()))return null;
+ try{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(value).map(x=>[x.type,x.value]));return parts.year+'-'+parts.month+'-'+parts.day;}catch{return null;}
+}
+function rj528uExample(p){
+ const y=Number(String(p.start_date).slice(0,4)),n=Number(p.first_number);
+ if(!Number.isInteger(y)||y<1900||!Number.isInteger(n)||n<1)return '—';
+ return p.prefix+(p.format==='YYYY-NNNN'?y+'-':p.format==='YY-NNNN'?String(y).slice(-2)+'-':'')+String(n).padStart(4,'0');
+}
+function rj528uAdminPanel(parent,d){
+ const actor=user?.id,details=el('details','',parent);el('summary','Department run numbering',details);const body=el('div','',details);
+ const valid=()=>!rj520Leaving&&current===d&&user?.id===actor&&page==='admin'&&rj518IsAdmin(d)&&body.isConnected;
+ let loading=false;
+ async function render(){
+  if(!valid()||loading)return;loading=true;body.replaceChildren();el('p','Loading numbering policy…',body);
+  try{
+   const old=await query(db.rpc('rj528u_settings',{d,p:null}));if(!valid())return;body.replaceChildren();
+   el('p',old?(old.locked?'Automatic numbering configured and locked to preserve issued numbers.':'Automatic numbering configured. Settings can be changed only before the first number is issued.'):'Automatic numbering is off. Configure this department independently; historical incident numbers are preserved.',body);
+   const tz=personnelField(body,'Department time zone (IANA)',old?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||'America/New_York');
+   const start=personnelField(body,'Activation date (local midnight)',old?.start_date||'2027-01-01','date');
+   const reset=maintenanceSelect(body,'Sequence reset',[['calendar_year','Every January 1'],['continuous','Never — continuous sequence']],old?.reset_mode||'calendar_year');
+   const format=maintenanceSelect(body,'Run number format',[['YYYY-NNNN','2027-0001'],['YY-NNNN','27-0001'],['NNNN','0001']],old?.format||'YYYY-NNNN');
+   const prefix=personnelField(body,'Optional prefix (e.g. FD-) ',old?.prefix||'');prefix.maxLength=12;
+   const first=personnelField(body,'First number',String(old?.first_number||1),'number');first.min='1';first.max='999999999';first.step='1';
+   const eligible=maintenanceSelect(body,'Assign a run number to',[['confirmed_response','Confirmed response only (Fire and EMS share one sequence)'],['all_non_cancelled','All non-cancelled incident records']],old?.eligibility||'confirmed_response');
+   const example=el('p','',body);const status=el('p','',body);status.setAttribute('role','status');
+   const payload=()=>({timezone:tz.value.trim(),start_date:start.value,reset_mode:reset.value,format:format.value,prefix:prefix.value.trim(),first_number:Number(first.value),eligibility:eligible.value});
+   const preview=()=>example.textContent='First run number: '+rj528uExample(payload());
+   for(const item of [start,format,prefix,first])item.addEventListener('input',preview);preview();
+   el('p','Numbered records retain their original reservation if voided; numbers are never reassigned to a different incident. Activation does not renumber prior incidents.',body);
+   const savePolicy=button('Save department numbering policy',body,async()=>{if(!valid())return;const p=payload();if(!p.start_date||!rj528uLocalDate(new Date(),p.timezone)||!Number.isInteger(p.first_number)||p.first_number<1||p.first_number>999999999||!/^[A-Za-z0-9-]{0,12}$/.test(p.prefix))throw Error('Check the start date, time zone, prefix and first number.');if(!confirm('Activate numbering for '+(depts.find(x=>x.id===d)?.name||'this department')+' starting '+p.start_date+' at local midnight? Existing incidents are preserved, and settings lock after the first run number is issued.'))return;try{await query(db.rpc('rj528u_settings',{d,p}));if(valid())status.textContent='Numbering policy saved.';}catch(e){if(valid())status.textContent=e.message||String(e);throw e;}});
+   if(old?.locked){for(const input of [tz,start,reset,format,prefix,first,eligible])input.disabled=true;savePolicy.disabled=true;}
+   const registerYear=personnelField(body,'Numbering register year',String(new Date().getFullYear()),'number');
+   const register=el('div','',body);
+   button('View numbering register',body,async()=>{if(!valid())return;const y=Number(registerYear.value);if(!Number.isInteger(y)||y<1900||y>2200)throw Error('Enter a valid year.');const data=await query(db.rpc('rj528u_register',{d,y}));if(!valid())return;register.replaceChildren();el('p',data.count+' reserved · '+data.voided+' voided'+(data.count>200?' · Showing latest 200':''),register);for(const row of data.rows){el('p',row.run_number+' · '+(row.active?'Issued':'VOID')+' · '+(row.incident_number||'Incident removed')+' · '+row.source,register);}});
+  }catch(e){if(valid()){body.replaceChildren();el('p','Numbering settings unavailable: '+(e.message||String(e)),body);}}
+  finally{loading=false;}
+ }
+ details.addEventListener('toggle',()=>{if(details.open)void render()});
 }

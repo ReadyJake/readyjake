@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '529b'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '529c'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 529b. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 529c. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -84,7 +84,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.9b · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.9c · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -355,7 +355,7 @@ async function rj522Open(areaOverride=null){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.9b. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.9c. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -371,7 +371,7 @@ async function rj522Open(areaOverride=null){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.9b',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.9c',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -3406,14 +3406,20 @@ async function rj528yPanel(d,u,parent,departmentName=''){
      const earned=personnelField(f,'Qualification date (optional)',q?.status==='grandfathered'?'':q?.qualified_on||'','date');earned.max=today;
      el('small','If the original course completion date or training hours are unknown, leave them unrecorded. Qualified is sufficient after officer confirmation.',f);
      const expires=personnelField(f,'Expiration / renewal date (optional)',q?.expires_on||'','date');
-     const notes=el('textarea','',el('label','Notes / limitations / evidence',f));notes.maxLength=2000;notes.value=q?.notes||'';
+     const notes=el('textarea','',el('label','Notes / limitations / evidence (optional)',f));notes.maxLength=2000;notes.value=q?.notes||'';
+     if(u===actor)el('small','Beta self-authorization is enabled for your account. Saving your own qualification is recorded in the audit log; notes are optional.',f);
      const msg=el('p','',f);msg.setAttribute('role','status');
      const save=button('Save qualification',f,async()=>{
       if(!live()||!f.isConnected)return;
       const effectiveDate=earned.value;
       if(!status.value||!scope.value||effectiveDate>today||(expires.value&&effectiveDate&&expires.value<effectiveDate)){msg.textContent='Choose status and scope, and check qualification and expiration dates.';return;}
-      if(u===actor&&!notes.value.trim()){msg.textContent='Document the evidence reviewed for your beta self-authorization.';return;}
-      if(!confirm('Save this apparatus qualification for the selected member?'))return;
+      const own=u===actor;
+      const confirmation=own
+       ? (status.value==='qualified'
+          ? 'Self-authorize this apparatus qualification? Confirm that you have already completed the required training and are qualified for the selected scope. Your self-authorization will be recorded in the audit log.'
+          : 'Save this change to your own apparatus qualification? Your self-review will be recorded in the audit log.')
+       : 'Save this apparatus qualification for the selected member?';
+      if(!confirm(confirmation))return;
       save.disabled=true;try{
        await query(db.rpc('rj528y_save',{d,u,a:a.id,s:status.value,k:scope.value,earned:effectiveDate||null,expires:expires.value||null,n:notes.value.trim(),expected:q?.updated_at||null}));
        if(live()){notice('Apparatus qualification saved.');await load();}
@@ -3423,7 +3429,7 @@ async function rj528yPanel(d,u,parent,departmentName=''){
      button('Cancel',f,()=>editHost.replaceChildren());f.scrollIntoView({block:'nearest'});
     });
    }
-  }catch(e){if(live()&&ticket===seq){out.replaceChildren();el('p',rj529aMissingRPC(e)?'Database setup required: run RC529b.sql in Supabase, wait for the schema to reload, then select Retry.':'Apparatus qualifications unavailable: '+(e.message||e),out);button('Retry',out,load);}}
+  }catch(e){if(live()&&ticket===seq){out.replaceChildren();el('p',rj529aMissingRPC(e)?'Database setup required: run RC529c.sql in Supabase, wait for the schema to reload, then select Retry.':'Apparatus qualifications unavailable: '+(e.message||e),out);button('Retry',out,load);}}
  }
  await load();
 }
@@ -3515,7 +3521,7 @@ async function rj528zPanel(d,u,parent,departmentName=''){
     }
    }
    filter.onchange=render;render();
-  }catch(e){if(live()&&ticket===seq){out.replaceChildren();el('p',rj529aMissingRPC(e)?'Database setup required: run RC529b.sql in Supabase, wait for the schema to reload, then select Retry.':'Operator training unavailable: '+(e.message||e),out);button('Retry',out,load);}}
+  }catch(e){if(live()&&ticket===seq){out.replaceChildren();el('p',rj529aMissingRPC(e)?'Database setup required: run RC529c.sql in Supabase, wait for the schema to reload, then select Retry.':'Operator training unavailable: '+(e.message||e),out);button('Retry',out,load);}}
  }
  await load();
 }

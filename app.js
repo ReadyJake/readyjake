@@ -735,15 +735,16 @@ async function personalTraining(){let parent=$('personal');let old=$('portableHi
 async function renderHistory(parent){
  let rows=await query(db.rpc('rj_my_training'));
  let manual=await query(db.from('rj_manual_training').select('*').eq('user_id',user.id).order('completed_on',{ascending:false}));
+ manual=manual.filter(r=>!(r.status==='denied'&&r.review_note?.startsWith('Voided (RC533):')));
  let verified=manual.filter(r=>r.status==='verified');
  button('Download my verified training CSV',parent,()=>downloadReport('My-training','all',['title','provider','date','minutes'],[...rows.map(r=>({title:r.title,provider:r.department,date:r.starts_at,minutes:r.minutes})),...verified.map(r=>({title:r.title,provider:r.provider,date:r.completed_on,minutes:r.minutes}))]));
  el('p','Total verified general training: '+durationText([...rows,...verified].reduce((a,r)=>a+r.minutes,0)),parent);
  if(page==='records')el('small','Driving and equipment-specific hours are available in the Apparatus & equipment training breakdown. Specialized hours remain separate to avoid double-counting the same training session.',parent);
  for(let r of rows)el('p',r.title+' · '+r.department+' · '+new Date(r.starts_at).toLocaleDateString()+' · '+durationText(r.minutes),parent);
- for(let r of manual){let card=el('section','',parent);el('strong',r.title,card);el('p',r.provider+' · '+r.completed_on+' · '+durationText(r.minutes)+' · '+(r.status==='denied'&&r.review_note?.startsWith('Reclassified as ')?'reclassified':r.status),card);if(r.description)el('p',r.description,card);if(r.review_note)el('p',r.review_note,card);evidencePanel('training',r,card)}
+ for(let r of manual){let card=el('section','',parent);el('strong',r.title,card);el('p',r.provider+' · '+r.completed_on+' · '+durationText(r.minutes)+' · '+(r.status==='denied'&&r.review_note?.startsWith('Reclassified as ')?'reclassified':r.status),card);if(r.description)el('p',r.description,card);if(r.review_note)el('p',r.review_note,card);evidencePanel('training',r,card);if(can(r.department_id,'training')&&!r.review_note?.startsWith('Reclassified as ')&&await rj532SelfTraining(r.department_id))rj533RemoveButton(card,r.department_id,r.user_id,'manual',r.id,r.title,r.status,r.minutes,()=>page==='records'?loadTraining():personalTraining());}
  let allowed=[];for(let m of members.filter(m=>m.status==='active')){let flags=await query(db.from('modules').select('enabled').eq('department_id',m.department_id).eq('module','training_records'));if(flags.some(f=>f.enabled))allowed.push(m)}
  if(allowed.length){let controls=el('div','',parent);controls.dataset.rjStart='Submit training';let target=el('select','',controls);for(let m of allowed)el('option',depts.find(d=>d.id===m.department_id)?.name||m.department_id,target).value=m.department_id;if(allowed.some(m=>m.department_id===current))target.value=current;let form=el('div','',parent);button('+ Submit independent training',controls,async()=>{form.replaceChildren();await manualForm(form,target.value,false,parent)});}
- if(page==='records'&&allowed.some(m=>m.department_id===current)&&can(current,'training')){let form=el('div','',parent);form.dataset.rjStart='Department training review';button('+ Backload historical training',parent,async()=>{form.replaceChildren();await manualForm(form,current,true,parent)});el('h3','Department training review',parent);let pending=await query(db.from('rj_manual_training').select('*').eq('department_id',current).eq('status','pending'));let roster=await officerRoster(current,'training');for(let r of pending){let card=el('section','',parent);el('strong',r.title,card);el('p',(roster.find(x=>x.user_id===r.user_id)?.profiles?.display_name||r.user_id)+' · '+r.provider+' · '+r.completed_on+' · '+durationText(r.minutes),card);el('p',r.description,card);evidencePanel('training',r,card);if(r.user_id===user.id&&!await rj532SelfTraining(current)){el('p','Another administrator must review your record.',card);continue}for(let yes of [true,false])button(yes?'Verify':'Deny',card,async()=>{let note=prompt('Review note (optional)','');if(note===null)return;await query(db.rpc('rj532_review',{x:r.id,decision:yes,note}));await loadTraining()})}if(!pending.length)el('p','No pending submissions.',parent)}
+ if(page==='records'&&allowed.some(m=>m.department_id===current)&&can(current,'training')){let form=el('div','',parent);form.dataset.rjStart='Department training review';button('+ Backload historical training',parent,async()=>{form.replaceChildren();await manualForm(form,current,true,parent)});el('h3','Department training review',parent);let pending=await query(db.from('rj_manual_training').select('*').eq('department_id',current).eq('status','pending'));let roster=await officerRoster(current,'training');for(let r of pending){let card=el('section','',parent);el('strong',r.title,card);el('p',(roster.find(x=>x.user_id===r.user_id)?.profiles?.display_name||r.user_id)+' · '+r.provider+' · '+r.completed_on+' · '+durationText(r.minutes),card);el('p',r.description,card);evidencePanel('training',r,card);if(r.user_id===user.id&&!await rj532SelfTraining(current)){el('p','Another administrator must review your record.',card);continue}for(let yes of [true,false])button(yes?'Verify':'Deny',card,async()=>{let note=prompt('Review note (optional)','');if(note===null)return;await query(db.rpc('rj532_review',{x:r.id,decision:yes,note}));await loadTraining()});rj533RemoveButton(card,current,r.user_id,'manual',r.id,r.title,r.status,r.minutes,loadTraining)}if(!pending.length)el('p','No pending submissions.',parent)}
 }
 async function manualForm(parent,d,historical,historyParent){
  el('h3',historical?'Historical department training':'Independent training submission',parent);
@@ -857,7 +858,7 @@ async function renderDayEvents(events,parent){
    const verify=el('details','',panel);el('summary','Verify attendance',verify);
    const selfTraining=await rj532SelfTraining(id);
    rj503BulkAttendance(verify,e,roster,records,checkins,selfTraining);
-   for(const r of roster){const existing=records.find(x=>x.user_id===r.user_id);const row=el('div',(existing?.identity_at_record||r.profiles?.display_name||r.user_id)+(existing?' · '+durationText(existing.minutes)+' verified':''),verify);row.className='line';if(r.user_id!==user.id||selfTraining)button('Verify / correct',row,async()=>{const prior=existing?.minutes||e.planned_minutes;const value=prompt('Actual training duration (hours:minutes)',Math.floor(prior/60)+':'+String(prior%60).padStart(2,'0'));if(value===null)return;const match=/^(\d{1,2}):([0-5]\d)$/.exec(value.trim());const m=match?Number(match[1])*60+Number(match[2]):0;if(m<1||m>1440)throw Error('Enter duration as hours:minutes, for example 2:30');await query(db.rpc('rj532_verify',{e:e.id,u:r.user_id,m}));await loadTraining()});}
+   for(const r of roster){const existing=records.find(x=>x.user_id===r.user_id);const row=el('div',(existing?.identity_at_record||r.profiles?.display_name||r.user_id)+(existing?' · '+durationText(existing.minutes)+' verified':''),verify);row.className='line';if(r.user_id!==user.id||selfTraining)button('Verify / correct',row,async()=>{const prior=existing?.minutes||e.planned_minutes;const value=prompt('Actual training duration (hours:minutes)',Math.floor(prior/60)+':'+String(prior%60).padStart(2,'0'));if(value===null)return;const match=/^(\d{1,2}):([0-5]\d)$/.exec(value.trim());const m=match?Number(match[1])*60+Number(match[2]):0;if(m<1||m>1440)throw Error('Enter duration as hours:minutes, for example 2:30');await query(db.rpc('rj532_verify',{e:e.id,u:r.user_id,m}));await loadTraining()});if(existing&&(r.user_id!==user.id||selfTraining))rj533RemoveButton(row,id,r.user_id,'training',e.id,e.title+' — '+(r.profiles?.display_name||existing.identity_at_record||r.user_id),'verified',existing.minutes,loadTraining);}
   }
  }
 }
@@ -3772,6 +3773,7 @@ async function rj531Panel(d,u,parent,memberName=''){
      el('small','Pending review; not yet included in verified hours.',item);
      if(training&&(u!==actor||selfTraining))button('Verify training',item,async()=>{await query(db.rpc('rj532_review',{x:r.source_id,decision:true,note:'Reviewed from member activity history'}));await loadHistory();notice('Training verified.');});
     }
+    if(training&&['manual','training'].includes(r.kind)&&['pending','verified','denied'].includes(r.status)&&(u!==actor||selfTraining))rj533RemoveButton(item,d,u,r.kind,r.source_id,r.title,r.status,r.minutes,loadHistory);
     if(training&&attendance&&['manual','training'].includes(r.kind)&&['pending','verified'].includes(r.status)&&(u!==actor||selfTraining))rj532ConvertButton(item,d,r.kind,r.source_id,u,r.title,r.day,loadHistory);
    }
   }catch(e){if(live()&&ticket===historySequence){history.replaceChildren();el('p',rj531Error(e),history);}}
@@ -3861,4 +3863,29 @@ function rj532ConvertButton(host,d,k,s,u,title,day,refresh=loadTraining){
    }catch(e){feedback.textContent=rj531Error(e);}finally{save.disabled=false;}
   });button('Cancel',f,()=>{if(!save.disabled)f.remove();});
  });
+}
+
+
+// RC533: removal of incorrect training credit. The RPC independently checks
+// officer permission, single-account self-review authorization and stale data.
+function rj533RemoveButton(host,d,u,k,s,title,status,minutes,refresh){
+ const actor=user?.id,dept=current,activePage=page;
+ const live=()=>user?.id===actor&&current===dept&&page===activePage&&host.isConnected;
+ const b=button('Delete incorrect training',host,async()=>{
+  if(!live()||b.disabled)return;
+  const reason=prompt('Remove “'+title+'” from training credit? The correction is audited.'+(k==='training'?' Only this member’s credit is removed; the shared event and QR arrival are retained.':'')+'\n\nReason:','Entered in error');
+  if(reason===null)return;
+  if(!reason.trim()||reason.trim().length>500){notice('Enter a correction reason of up to 500 characters.');return;}
+  if(!live())return;
+  b.disabled=true;
+  let feedback=host.querySelector(':scope > .rj533-feedback');
+  if(!feedback){feedback=el('p','',host);feedback.className='rj533-feedback';feedback.setAttribute('role','status');}
+  feedback.textContent='Removing training…';
+  try{
+   await query(db.rpc('rj533_void_training',{d,u,k,s,expected_status:status,expected_minutes:Number(minutes),reason:reason.trim()}));
+   if(live()){notice('Incorrect training removed from credit.');await refresh();}
+  }catch(e){if(live())feedback.textContent=e?.code==='PGRST202'?'Database update required. Run RC533.sql, then retry.':(e.message||String(e));}
+  finally{b.disabled=false;}
+ });b.className='secondary event-cancel';
+ return b;
 }

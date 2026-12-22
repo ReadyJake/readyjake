@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '528x'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '529'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 528x. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 529. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -84,7 +84,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.8x · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.2.9 · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -355,7 +355,7 @@ async function rj522Open(areaOverride=null){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.8x. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.2.9. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -371,7 +371,7 @@ async function rj522Open(areaOverride=null){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.8x',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.9',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -737,7 +737,8 @@ async function renderHistory(parent){
  let manual=await query(db.from('rj_manual_training').select('*').eq('user_id',user.id).order('completed_on',{ascending:false}));
  let verified=manual.filter(r=>r.status==='verified');
  button('Download my verified training CSV',parent,()=>downloadReport('My-training','all',['title','provider','date','minutes'],[...rows.map(r=>({title:r.title,provider:r.department,date:r.starts_at,minutes:r.minutes})),...verified.map(r=>({title:r.title,provider:r.provider,date:r.completed_on,minutes:r.minutes}))]));
- el('p','Total verified training: '+durationText([...rows,...verified].reduce((a,r)=>a+r.minutes,0)),parent);
+ el('p','Total verified general training: '+durationText([...rows,...verified].reduce((a,r)=>a+r.minutes,0)),parent);
+ if(page==='records')el('small','Driving and equipment-specific hours are available in the Apparatus & equipment training breakdown. Specialized hours remain separate to avoid double-counting the same training session.',parent);
  for(let r of rows)el('p',r.title+' · '+r.department+' · '+new Date(r.starts_at).toLocaleDateString()+' · '+durationText(r.minutes),parent);
  for(let r of manual){let card=el('section','',parent);el('strong',r.title,card);el('p',r.provider+' · '+r.completed_on+' · '+durationText(r.minutes)+' · '+r.status,card);if(r.description)el('p',r.description,card);if(r.review_note)el('p',r.review_note,card);evidencePanel('training',r,card)}
  let allowed=[];for(let m of members.filter(m=>m.status==='active')){let flags=await query(db.from('modules').select('enabled').eq('department_id',m.department_id).eq('module','training_records'));if(flags.some(f=>f.enabled))allowed.push(m)}
@@ -755,7 +756,7 @@ async function manualForm(parent,d,historical,historyParent){
 let calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),calendarDay=dayKey(new Date()),scheduleOpen=false, scheduleType='', calendarFilter='all';
 function dayKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 async function loadTraining(){
- let id=current,parent=clear('trainingBody');$('trainingTitle').textContent=page==='records'?'My verified training':'Calendar';if(page==='records'){await trainingRequirements(parent,id);await renderHistory(parent);return}
+ let id=current,parent=clear('trainingBody');$('trainingTitle').textContent=page==='records'?'My verified training':'Calendar';if(page==='records'){await trainingRequirements(parent,id);await renderHistory(parent);if(current===id&&page==='records')await rj529TrainingBreakdown(parent,id);return}
  let admin=can(id,'training');
  let filters=el('div','',parent);filters.className='calendar-filters';for(const [key,label] of [['all','All'],['department','Department'],['district','District'],['outside','Outside training'],['permits','Burn permits']]){let b=button(label,filters,async()=>{calendarFilter=key;await loadTraining()});b.setAttribute('aria-pressed',String(calendarFilter===key));}
  let toolbar=el('div','',parent);toolbar.className='calendar-toolbar';
@@ -887,8 +888,10 @@ function rjMemberDirectory(parent,rows,key,openMember,withStatus=false){
  const accountFilter=el('select','',el('label','Account type',parent));for(const [v,l] of [['all','All members'],['managed','Department managed'],['registered','Registered']])el('option',l,accountFilter).value=v;accountFilter.value=state.account||'all';accountFilter.onchange=()=>{state.account=accountFilter.value;render()};const rankFilter=key.includes(':personnel:')?el('select','',el('label','Rank',parent)):null;if(rankFilter){el('option','All ranks',rankFilter).value='';for(const rank of [...new Set(rows.map(r=>r.rank_name).filter(Boolean))].sort())el('option',rank,rankFilter).value=rank;rankFilter.value=state.rank||'';}const results=el('div','',parent);function render(){results.replaceChildren();const visible=matches();if(!visible.length)el('p','No matching members.',results);for(const r of visible){const row=el('div','',results);row.className='line';const b=button(r.display_name||r.user_id,row,()=>{state.selected=r.user_id;draw();parent.scrollIntoView({block:'start'});});b.className='rj-member-link';if(key.includes(':personnel:')){row.classList.add('rj-roster-card');const avatar=el('span',(r.display_name||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),row);avatar.className='rj-roster-avatar';row.prepend(avatar);b.textContent=(r.display_name||r.user_id)+'  ›';}el('small',[r.rank_name,r.status,r.role,r.radio_id,r.managed?'Department managed':'Registered'].filter(Boolean).join(' · '),row);}}search.oninput=()=>{state.search=search.value;render()};if(filter)filter.onchange=()=>{state.filter=filter.value;render()};if(rankFilter)rankFilter.onchange=()=>{state.rank=rankFilter.value;render()};render();}
  draw();
 }
-async function loadPersonnel(){const d=current,parent=clear('personnelBody');if(!d)return;const roster=await query(db.rpc('rj_personnel_roster',{d})),extra=await query(db.rpc('rj_extra_ranks',{d})),managed=await rj511ManagedMap(d);if(current!==d||page!=='personnel')return;const admin=members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');if(admin){const ranks=await query(db.from('ranks').select('*').eq('department_id',d).order('sort_order'));if(current!==d||page!=='personnel')return;rj511AddControl(parent,d,ranks);}for(const r of roster){r.managed=managed.get(r.user_id);r.rank_name=[r.rank_name,...extra.filter(x=>x.user_id===r.user_id).map(x=>x.rank_name)].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');}const directory=el('div','',parent);rjMemberDirectory(directory,roster,`personnel:${d}`,async(r,body)=>{if(admin&&r.managed)rj511EditControl(body,d,r,()=>loadPersonnel());if(r.user_id===user.id||['attendance','training','qualifications','equipment'].some(k=>can(d,k)))await rjQuickLook(d,r.user_id,body,r.display_name||r.profiles?.display_name||'');if(can(d,'qualifications')||can(d,'equipment')||members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))await memberDetails(d,r,body);});}
+async function loadPersonnel(){const d=current,parent=clear('personnelBody');if(!d)return;const roster=await query(db.rpc('rj_personnel_roster',{d})),extra=await query(db.rpc('rj_extra_ranks',{d})),managed=await rj511ManagedMap(d);if(current!==d||page!=='personnel')return;const admin=members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');if(admin){const ranks=await query(db.from('ranks').select('*').eq('department_id',d).order('sort_order'));if(current!==d||page!=='personnel')return;rj511AddControl(parent,d,ranks);}for(const r of roster){r.managed=managed.get(r.user_id);r.rank_name=[r.rank_name,...extra.filter(x=>x.user_id===r.user_id).map(x=>x.rank_name)].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');}const directory=el('div','',parent);rjMemberDirectory(directory,roster,`personnel:${d}`,async(r,body)=>{if(admin&&r.managed)rj511EditControl(body,d,r,()=>loadPersonnel());if(r.user_id===user.id||['attendance','training','qualifications','equipment'].some(k=>can(d,k)))await rjQuickLook(d,r.user_id,body,r.display_name||r.profiles?.display_name||'');if(r.user_id===user.id&&!can(d,'qualifications'))await rj528yPanel(d,r.user_id,body);if(can(d,'qualifications')||can(d,'equipment')||members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))await memberDetails(d,r,body);else if(r.user_id===user.id||can(d,'training'))await rj528zPanel(d,r.user_id,body);});}
 async function memberDetails(d,r,parent){
+ if(can(d,'qualifications'))await rj528yPanel(d,r.user_id,parent);
+ if(r.user_id===user.id||can(d,'qualifications')||can(d,'training'))await rj528zPanel(d,r.user_id,parent);
  if(members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin')){let a=await query(db.from('rj_member_assignments').select('*').eq('department_id',d).eq('user_id',r.user_id));el('h3','Duty assignments',parent);for(let x of a){let row=el('div',x.assignment,parent);button('Remove',row,async()=>{if(!confirm('Remove assignment?'))return;await query(db.from('rj_member_assignments').delete().eq('department_id',d).eq('user_id',r.user_id).eq('assignment',x.assignment));parent.replaceChildren();await memberDetails(d,r,parent)})}let assignment=personnelField(parent,'Add assignment');assignment.maxLength=100;button('Add assignment',parent,async()=>{if(!assignment.value.trim())throw Error('Enter assignment');await query(db.from('rj_member_assignments').insert({department_id:d,user_id:r.user_id,assignment:assignment.value.trim()}));parent.replaceChildren();await memberDetails(d,r,parent)});}
  if(can(d,'equipment')){el('h3','Member PPE sizes',parent);let sizes=await query(db.from('rj_ppe_sizes').select('*').eq('user_id',r.user_id).maybeSingle());for(let [k,l] of Object.entries(ppeFields))el('p',l+': '+(sizes?.[k]||'Unknown'),parent);
  el('h3','Issued equipment',parent);let items=await query(db.from('rj_issued_equipment').select('*').eq('department_id',d).eq('user_id',r.user_id).order('item'));for(let x of items){let card=el('section','',parent);renderIssued(x,card);button('Edit equipment',card,()=>equipmentForm(d,r,parent,x,card));}button('+ Issue equipment',parent,()=>equipmentForm(d,r,parent,null,parent));}if(can(d,'qualifications'))await memberQualifications(d,r,parent);
@@ -1559,6 +1562,7 @@ async function loadMemberProfile(){
  const name=personnelField(form,'Name only (no rank or radio identifier)',profile.display_name);name.maxLength=100;const inputs={};for(const [k,l] of Object.entries(ppeFields)){inputs[k]=personnelField(form,l,saved?.[k]);inputs[k].maxLength=100;}
  button('Save profile',form,async()=>{if(name.value.trim().length<2)throw Error('Enter your name');await query(db.from('profiles').upsert({id:user.id,display_name:name.value.trim()}));await query(db.from('rj_ppe_sizes').upsert({user_id:user.id,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value.trim()])),updated_at:new Date().toISOString()}));profile=await query(db.from('profiles').select('*').eq('id',user.id).single());await loadMemberProfile();notice('Profile saved');});button('Cancel',form,()=>{form.hidden=true});
  el('h3','PPE sizes',host);for(const [k,l] of Object.entries(ppeFields))el('p',l+': '+(saved?.[k]||'Not entered'),host);
+ for(const m of members.filter(x=>x.status==='active')){const department=depts.find(x=>x.id===m.department_id);if(department){await rj528yPanel(m.department_id,user.id,host,department.name);await rj528zPanel(m.department_id,user.id,host,department.name);}}
  el('h3','Department assignments',host);const assignments=await query(db.from('rj_member_assignments').select('*').eq('user_id',user.id));for(const a of assignments)el('p',(depts.find(d=>d.id===a.department_id)?.name||'Former department')+' · '+a.assignment,host);if(!assignments.length)el('p','No assignments recorded.',host);
  el('h3','Issued equipment',host);const assets=await query(db.from('rj_issued_equipment').select('*').eq('user_id',user.id).order('item'));for(const a of assets)renderIssued(a,el('section','',host));if(!assets.length)el('p','No issued equipment recorded.',host);
  await personalQualifications();const q=$('personalQualifications');if(q)host.append(q);
@@ -3341,4 +3345,217 @@ function rj528uAdminPanel(parent,d){
   finally{loading=false;}
  }
  details.addEventListener('toggle',()=>{if(details.open)void render()});
+}
+
+
+// RC528y: actual unit-linked operator qualifications, independent of general credentials.
+function rj528yStatus(q,today){
+ if(!q)return 'Not recorded';
+ if(q.status==='training')return 'In training';
+ if(q.status==='revoked')return 'Revoked';
+ return q.expires_on&&q.expires_on<today?'Expired':'Qualified';
+}
+function rj528yScope(k){return ({drive:'Drive only',operate:'Operate equipment only',both:'Drive and operate'})[k]||'Scope not specified';}
+async function rj528yPanel(d,u,parent,departmentName=''){
+ const actor=user?.id,activeDepartment=current,activePage=page;
+ const valid=()=>!rj520Leaving&&user?.id===actor&&current===activeDepartment&&page===activePage&&parent.isConnected;
+ if(!valid())return;
+ let mods;
+ try{mods=await query(db.from('modules').select('module,enabled').eq('department_id',d));}
+ catch(e){if(valid())el('p','Apparatus qualifications unavailable: '+(e.message||e),parent);return;}
+ if(!valid()||!['personnel','apparatus'].every(k=>mods.some(m=>m.module===k&&m.enabled)))return;
+ const box=el('section','',parent);box.className='rj528y-qualification';
+ el('h3','Apparatus qualifications'+(departmentName?' — '+departmentName:''),box);
+ const out=el('div','',box);let seq=0;
+ const live=()=>valid()&&box.isConnected;
+ async function load(){
+  const ticket=++seq;out.replaceChildren();el('p','Loading apparatus qualifications…',out);
+  try{
+   const data=await query(db.rpc('rj528y_list',{d,u}));
+   if(!live()||ticket!==seq)return;
+   out.replaceChildren();
+   const today=dayKey(new Date()),units=data.units||[],canEdit=data.can_edit===true;
+   const count=units.filter(a=>a.service_status!=='Retired'&&rj528yStatus(a.qualification,today)==='Qualified').length;
+   el('p',count+' qualified apparatus unit'+(count===1?'':'s'),out);
+   if(!canEdit)el('small','Only qualifications officers can record or change authorizations. Own records require independent review except for the authorized beta exception.',out);
+   else el('small','Record the approved scope for each specific unit. Qualifications do not transfer when an apparatus is replaced.',out);
+   const shown=units.filter(a=>canEdit||a.qualification);
+   if(!shown.length)el('p',units.length?'No apparatus qualifications recorded.':'No apparatus entered in this department.',out);
+   const editHost=el('div','',out);
+   for(const a of shown){
+    const q=a.qualification,row=el('div','',out);row.className='line';
+    el('strong',[a.unit_number,a.name].filter(Boolean).join(' · '),row);
+    const state=rj528yStatus(q,today);
+    el('p',[state,q?rj528yScope(q.scope):'',a.service_status==='Retired'?'Retired apparatus':a.service_status].filter(Boolean).join(' · '),row);
+    if(q){
+     el('small','Qualified: '+(q.qualified_on||'Not recorded')+' · Expiration: '+(q.expires_on||'None recorded'),row);
+     if(q.notes)el('p',q.notes,row);
+     el('small','Last updated by '+q.updated_by_name+' · '+new Date(q.updated_at).toLocaleDateString(),row);
+    }
+    if(canEdit&&a.service_status!=='Retired')button(q?'Edit qualification':'Record qualification',row,()=>{
+     editHost.replaceChildren();const f=el('section','',editHost);
+     el('h3','Qualification — '+a.unit_number+' '+a.name,f);
+     const status=el('select','',el('label','Status',f));
+     for(const [v,l] of [['','Choose status'],['training','In training'],['qualified','Qualified'],['revoked','Revoked / not authorized']])el('option',l,status).value=v;
+     status.value=q?.status||'';
+     const scope=el('select','',el('label','Authorized scope',f));
+     for(const [v,l] of [['','Choose scope'],['drive','Drive only'],['operate','Operate equipment only'],['both','Drive and operate']])el('option',l,scope).value=v;
+     scope.value=q?.scope||'';
+     const earned=personnelField(f,'Qualification date (required if qualified)',q?.qualified_on||'','date');earned.max=today;
+     const expires=personnelField(f,'Expiration / renewal date (optional)',q?.expires_on||'','date');
+     const notes=el('textarea','',el('label','Notes / limitations / evidence',f));notes.maxLength=2000;notes.value=q?.notes||'';
+     const msg=el('p','',f);msg.setAttribute('role','status');
+     const save=button('Save qualification',f,async()=>{
+      if(!live()||!f.isConnected)return;
+      if(!status.value||!scope.value||(status.value==='qualified'&&!earned.value)||earned.value>today||(expires.value&&(!earned.value||expires.value<earned.value))){msg.textContent='Choose status and scope, and check qualification and expiration dates.';return;}
+      if(u===actor&&!notes.value.trim()){msg.textContent='Document the evidence reviewed for your beta self-authorization.';return;}
+      if(!confirm('Save this apparatus qualification for the selected member?'))return;
+      save.disabled=true;try{
+       await query(db.rpc('rj528y_save',{d,u,a:a.id,s:status.value,k:scope.value,earned:earned.value||null,expires:expires.value||null,n:notes.value.trim(),expected:q?.updated_at||null}));
+       if(live()){notice('Apparatus qualification saved.');await load();}
+      }catch(e){if(live())msg.textContent=e.message||String(e);}
+      finally{save.disabled=false;}
+     });
+     button('Cancel',f,()=>editHost.replaceChildren());f.scrollIntoView({block:'nearest'});
+    });
+   }
+  }catch(e){if(live()&&ticket===seq){out.replaceChildren();el('p','Apparatus qualifications unavailable: '+(e.message||e),out);button('Retry',out,load);}}
+ }
+ await load();
+}
+
+// RC528z: categorized supplemental operator training, not additional general attendance credit.
+function rj528zCategories(){return [['driving','Driving'],['pump','Pump operations'],['hydraulic','Hydraulic rescue tools (Jaws of Life)'],['aerial','Aerial / ladder operations'],['saws','Power saws / cutting tools'],['portable_pump','Portable pump operations'],['rope_rescue','Rope / technical rescue equipment'],['scba','SCBA / breathing apparatus'],['other','Other equipment']];}
+function rj528zLabel(k){return rj528zCategories().find(x=>x[0]===k)?.[1]||'Other equipment';}
+function rj528zHours(n){return Math.floor(n/60)+'h'+(n%60?' '+String(n%60)+'m':'');}
+function rj528zTotals(entries,year){
+ const rows=entries.filter(x=>!x.voided_at&&(!year||x.training_on.slice(0,4)===year));
+ const categories=new Map(),units=new Map(),equipmentDetails=new Map();let driving=0,equipment=0;
+ for(const x of rows){const n=Number(x.minutes),key=x.category==='other'?'Other: '+x.equipment_detail:rj528zLabel(x.category);
+  categories.set(key,(categories.get(key)||0)+n);
+  if(x.category==='driving')driving+=n;else equipment+=n;
+  const unitKey=x.apparatus_id||'portable';let a=units.get(unitKey);if(!a){a={name:x.apparatus_label||'Portable / no specific apparatus',driving:0,equipment:0,activities:new Map()};units.set(unitKey,a);}a[x.category==='driving'?'driving':'equipment']+=n;a.activities.set(key,(a.activities.get(key)||0)+n);
+  if(x.category!=='driving'&&x.equipment_detail?.trim()){const detail=rj528zLabel(x.category)+' · '+x.equipment_detail.trim();equipmentDetails.set(detail,(equipmentDetails.get(detail)||0)+n);}
+ }
+ return {driving,equipment,categories,units,equipmentDetails};
+}
+async function rj528zPanel(d,u,parent,departmentName=''){
+ const actor=user?.id,activeDepartment=current,activePage=page;
+ const valid=()=>!rj520Leaving&&user?.id===actor&&current===activeDepartment&&page===activePage&&parent.isConnected;
+ if(!valid())return;
+ try{const mods=await query(db.from('modules').select('module,enabled').eq('department_id',d));
+ if(!valid()||!['personnel','apparatus'].every(k=>mods.some(m=>m.module===k&&m.enabled)))return;}
+ catch(e){if(valid())el('p','Operator training unavailable: '+(e.message||e),parent);return;}
+ const box=el('section','',parent);box.className='rj528z-training';
+ el('h3','Driving & equipment training'+(departmentName?' — '+departmentName:''),box);
+ const controls=el('div','',box),out=el('div','',box);let selectedYear=dayKey(new Date()).slice(0,4),seq=0;
+ const live=()=>valid()&&box.isConnected;
+ async function load(){
+  const ticket=++seq;controls.replaceChildren();out.replaceChildren();el('p','Loading training hours…',out);
+  try{
+   const data=await query(db.rpc('rj528z_list',{d,u}));if(!live()||ticket!==seq)return;
+   const rows=data.entries||[],units=data.units||[],today=dayKey(new Date()),canEdit=data.can_edit===true;
+   out.replaceChildren();
+   const filter=el('select','',el('label','Training period',controls));
+   el('option','Lifetime',filter).value='';
+   for(const year of [...new Set([today.slice(0,4),...rows.map(r=>r.training_on.slice(0,4))])].sort().reverse())el('option',year===today.slice(0,4)?year+' · Year to date':year,filter).value=year;
+   filter.value=selectedYear;
+   const formHost=el('div','',controls);
+   if(canEdit)button('+ Record training hours',controls,()=>{
+    formHost.replaceChildren();const f=el('section','',formHost);el('h4','Record completed operator training',f);
+    const category=el('select','',el('label','Training category',f));
+    el('option','Select category',category).value='';for(const [k,l] of rj528zCategories())el('option',l,category).value=k;
+    const unit=el('select','',el('label','Apparatus (required for driving)',f));
+    el('option','No specific apparatus / portable equipment',unit).value='';
+    for(const a of units)el('option',[a.unit_number,a.name,a.service_status==='Retired'?'Retired (historical)':''].filter(Boolean).join(' · '),unit).value=a.id;
+    const detail=personnelField(f,'Equipment / activity details (required for Other)');detail.maxLength=200;
+    const date=personnelField(f,'Training date',today,'date');date.min='1900-01-01';date.max=today;
+    const hours=personnelField(f,'Hours','0','number'),minutes=personnelField(f,'Additional minutes','0','number');hours.min='0';hours.max='24';minutes.min='0';minutes.max='59';hours.step=minutes.step='1';
+    const instructor=personnelField(f,'Instructor / evaluator (optional)');instructor.maxLength=200;
+    const notes=el('textarea','',el('label','Notes / evidence (optional; required for beta self-review)',f));notes.maxLength=2000;
+    const msg=el('p','',f);msg.setAttribute('role','status');let rid=crypto.randomUUID();
+    const save=button('Save training hours',f,async()=>{
+     if(!live()||!f.isConnected)return;
+     const h=Number(hours.value),m=Number(minutes.value),total=h*60+m;
+     if(!category.value||(category.value==='driving'&&!unit.value)||(category.value==='other'&&!detail.value.trim())||!date.value||date.value<'1900-01-01'||date.value>today||hours.value===''||minutes.value===''||!Number.isInteger(h)||!Number.isInteger(m)||h<0||m<0||m>59||total<1||total>1440){msg.textContent='Choose category, unit for driving, date and a duration of 1 minute to 24 hours. Other equipment requires details.';return;}
+     if(u===actor&&!notes.value.trim()){msg.textContent='Document the evidence reviewed for beta self-entry.';return;}
+     save.disabled=true;try{
+      await query(db.rpc('rj528z_add',{d,u,rid,a:unit.value||null,k:category.value,detail:detail.value.trim(),day:date.value,mins:total,trainer:instructor.value.trim(),n:notes.value.trim()}));
+      if(live()){if(selectedYear)selectedYear=date.value.slice(0,4);notice('Operator training hours saved.');await load();}
+     }catch(e){if(live())msg.textContent=e.message||String(e);}finally{save.disabled=false;}
+    });button('Cancel',f,()=>formHost.replaceChildren());f.scrollIntoView({block:'nearest'});
+   });
+   function render(){
+    selectedYear=filter.value;out.replaceChildren();
+    const totals=rj528zTotals(rows,selectedYear);
+    const grid=el('div','',out);grid.className='rj-quick-grid';
+    for(const [label,value] of [['Driving',totals.driving],['Equipment operations',totals.equipment],['Total operator training',totals.driving+totals.equipment]]){const tile=el('div','',grid);tile.className='rj-quick-tile';el('small',label,tile);el('strong',rj528zHours(value),tile);}
+    el('small','Specialized hours only. Allocate actual time to each activity; do not count the same minutes twice. These are not added to general training attendance totals or automatic qualifications.',out);
+    if(totals.categories.size){const list=el('div','',out);el('h4','Training by activity',list);for(const [label,n] of totals.categories)el('p',label+' — '+rj528zHours(n),list);}
+    if(totals.units.size){const list=el('div','',out);el('h4','Training by apparatus',list);for(const [,a] of totals.units){const unit=el('details','',list);el('summary',a.name+' — Driving '+rj528zHours(a.driving)+' · Equipment '+rj528zHours(a.equipment),unit);for(const [activity,n] of a.activities)el('p',activity+' — '+rj528zHours(n),unit);}}
+    if(totals.equipmentDetails.size){const list=el('details','',out);el('summary','Specific equipment / activity details',list);for(const [name,n] of totals.equipmentDetails)el('p',name+' — '+rj528zHours(n),list);}
+    const visible=rows.filter(x=>!selectedYear||x.training_on.slice(0,4)===selectedYear);
+    const activeRows=visible.filter(x=>!x.voided_at);
+    if(activeRows.length)button('Download operator training CSV',out,()=>{if(live())downloadReport('Operator-training',selectedYear||'lifetime',['department','member_id','date','apparatus','activity','equipment_detail','minutes','instructor','notes'],activeRows.map(x=>({department:departmentName||depts.find(z=>z.id===d)?.name||d,member_id:u,date:x.training_on,apparatus:x.apparatus_label,activity:rj528zLabel(x.category),equipment_detail:x.equipment_detail,minutes:x.minutes,instructor:x.instructor,notes:x.notes})));});
+    const history=el('details','',out);el('summary','Training log ('+visible.filter(x=>!x.voided_at).length+' active records)',history);
+    if(!visible.length)el('p','No training hours logged for this period.',history);
+    for(const x of visible){const row=el('div','',history);row.className='line';el('strong',x.training_on+' · '+rj528zLabel(x.category)+' · '+rj528zHours(Number(x.minutes)),row);
+     if(x.apparatus_label||x.equipment_detail)el('p',[x.apparatus_label,x.equipment_detail].filter(Boolean).join(' · '),row);
+     if(x.instructor)el('p','Instructor: '+x.instructor,row);if(x.notes)el('p',x.notes,row);
+     el('small','Recorded by '+x.recorded_by_name,row);
+     if(x.voided_at)el('p','Voided — '+x.void_reason+' · '+(x.voided_by_name||'Former officer'),row);
+     else if(canEdit)button('Void incorrect entry',row,async()=>{
+      if(!live())return;const reason=prompt('Reason for correction. Voided hours are removed from totals but retained in the log.');if(reason===null||!reason.trim())return;
+      try{await query(db.rpc('rj528z_void',{d,u,rid:x.id,reason:reason.trim()}));if(live()){notice('Entry voided. Record the corrected hours as a new entry.');await load();}}catch(e){if(live())el('p',e.message||String(e),row);}
+     }).className='secondary';
+    }
+   }
+   filter.onchange=render;render();
+  }catch(e){if(live()&&ticket===seq){out.replaceChildren();el('p','Operator training unavailable: '+(e.message||e),out);button('Retry',out,load);}}
+ }
+ await load();
+}
+
+// RC529: expose the same operator ledger in Training records, never a second copy.
+async function rj529TrainingBreakdown(parent,d){
+ const actor=user?.id,activePage=page;
+ const valid=()=>!rj520Leaving&&user?.id===actor&&current===d&&page===activePage&&parent.isConnected;
+ const candidates=members.filter(m=>rj520Active(m,depts));
+ const checks=await Promise.allSettled(candidates.map(async m=>{
+  const mods=await query(db.from('modules').select('module,enabled').eq('department_id',m.department_id));
+  return ['personnel','apparatus'].every(k=>mods.some(x=>x.module===k&&x.enabled))?m.department_id:null;
+ }));
+ if(!valid())return;
+ const ids=checks.filter(x=>x.status==='fulfilled'&&x.value).map(x=>x.value);
+ if(!ids.length&&checks.every(x=>x.status==='fulfilled'))return;
+ const section=el('section','',parent);section.dataset.rjStart='Apparatus & equipment training breakdown';section.className='rj529-training-breakdown';
+ el('h3','Apparatus & equipment training breakdown',section);
+ if(checks.some(x=>x.status==='rejected'))el('small','Some department training modules could not be checked. Refresh to retry.',section);
+ if(!ids.length)return;
+ const dept=el('select','',el('label','Department',section));
+ for(const id of ids)el('option',depts.find(x=>x.id===id)?.name||id,dept).value=id;
+ dept.value=ids.includes(d)?d:ids[0];
+ const memberHost=el('div','',section),result=el('div','',section);let serial=0;
+ const live=()=>valid()&&section.isConnected;
+ async function chooseDepartment(){
+  const ticket=++serial,target=dept.value;
+  memberHost.replaceChildren();result.replaceChildren();
+  if(!live()||!ids.includes(target))return;
+  const departmentName=depts.find(x=>x.id===target)?.name||target;
+  if(can(target,'training')||can(target,'qualifications')){
+   el('p','Loading members…',memberHost);
+   try{
+    const roster=await officerRoster(target,can(target,'training')?'training':'qualifications');
+    if(!live()||ticket!==serial)return;
+    memberHost.replaceChildren();
+    const member=el('select','',el('label','Member',memberHost));
+    el('option','My training',member).value=actor;
+    for(const r of [...roster].sort((a,b)=>(a.profiles?.display_name||a.display_name||'').localeCompare(b.profiles?.display_name||b.display_name||''))){if(r.user_id===actor||(r.status&&r.status!=='active'))continue;el('option',r.profiles?.display_name||r.display_name||r.user_id,member).value=r.user_id;}
+    const change=async()=>{if(!live()||ticket!==serial)return;result.replaceChildren();const host=el('div','',result);await rj528zPanel(target,member.value,host,departmentName);};
+    member.onchange=wrap(change);await change();return;
+   }catch(e){if(!live()||ticket!==serial)return;memberHost.replaceChildren();el('small','Member list unavailable; displaying your training only.',memberHost);}
+  }
+  if(!live()||ticket!==serial)return;const host=el('div','',result);await rj528zPanel(target,actor,host,departmentName);
+ }
+ dept.onchange=wrap(chooseDepartment);await chooseDepartment();
 }

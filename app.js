@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '529c'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '530'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 529c. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 530. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -84,7 +84,7 @@ function rj520FounderHealth(parent){
   try{
    const data=await query(db.rpc('rj520_health'));
    if(!body.isConnected)return;body.replaceChildren();
-   el('p','App release RC5.2.9c · Database check '+new Date(data.checked_at).toLocaleString(),body);
+   el('p','App release RC5.3.0 · Database check '+new Date(data.checked_at).toLocaleString(),body);
    for(const check of data.components||[]){const r=el('div','',body);r.className='rj520-health-row';el('strong',check.name,r);el('span',check.available?'Installed':'Not detected',r).className=check.available?'rj520-good':'rj520-warn';}
    el('h4','Scheduled jobs',body);
    if(data.cron===null)el('p','Scheduler status unavailable. Check Supabase Cron directly.',body);
@@ -355,7 +355,7 @@ async function rj522Open(areaOverride=null){
  if(active){el('option',depts.find(x=>x.id===active)?.name||'Active department',deptChoice).value=active;deptChoice.value=active;}
  const title=personnelField(compose,'Short title');title.maxLength=120;title.placeholder='What is the issue?';
  const details=el('textarea','',el('label','Description / steps to reproduce',compose));details.maxLength=2000;details.rows=6;details.placeholder='What happened, what did you expect, and how can we reproduce it?';
- el('p','Release: RC5.2.9c. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
+ el('p','Release: RC5.3.0. Your account name and chosen department will be visible to the founder. No screenshot or automatic device data is attached.',compose).className='muted';
  const result=el('p','',compose);result.setAttribute('role','status');
  const invalidate=()=>{if(!sending)requestId=null;};
  function adjustKind(){sev.parentElement.hidden=kind.value!=='bug';sev.value=kind.value==='bug'?'minor':'not_applicable';sev.querySelector('option[value="not_applicable"]').disabled=kind.value==='bug';invalidate();}
@@ -371,7 +371,7 @@ async function rj522Open(areaOverride=null){
   result.textContent='Sending feedback…';
   try{
    requestId=requestId||rj522Id();
-   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.2.9c',t,body}));
+   const id=await query(db.rpc('rj522_submit',{d:deptChoice.value||null,req:requestId,k:kind.value,sev:kind.value==='bug'?sev.value:'not_applicable',ar:fieldArea.value,dev:device.value,rel:'RC5.3.0',t,body}));
    if(!valid())return;
    requestId=null;title.value='';details.value='';
    result.textContent='Report received. Reference '+String(id).slice(0,8).toUpperCase()+'. Open My reports to check its status.';
@@ -756,7 +756,7 @@ async function manualForm(parent,d,historical,historyParent){
 let calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),calendarDay=dayKey(new Date()),scheduleOpen=false, scheduleType='', calendarFilter='all';
 function dayKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 async function loadTraining(){
- let id=current,parent=clear('trainingBody');$('trainingTitle').textContent=page==='records'?'My verified training':'Calendar';if(page==='records'){await trainingRequirements(parent,id);await renderHistory(parent);if(current===id&&page==='records')await rj529TrainingBreakdown(parent,id);return}
+ let id=current,parent=clear('trainingBody');$('trainingTitle').textContent=page==='records'?'My verified training':'Calendar';if(page==='records'){await trainingRequirements(parent,id);await renderHistory(parent);if(current===id&&page==='records')await rj530Workspace(parent,id);if(current===id&&page==='records')await rj529TrainingBreakdown(parent,id);return}
  let admin=can(id,'training');
  let filters=el('div','',parent);filters.className='calendar-filters';for(const [key,label] of [['all','All'],['department','Department'],['district','District'],['outside','Outside training'],['permits','Burn permits']]){let b=button(label,filters,async()=>{calendarFilter=key;await loadTraining()});b.setAttribute('aria-pressed',String(calendarFilter===key));}
  let toolbar=el('div','',parent);toolbar.className='calendar-toolbar';
@@ -852,6 +852,7 @@ async function renderDayEvents(events,parent){
   if(!e.cancelled&&start>new Date())button('Cancel event',panel,async()=>{if(confirm('Cancel this training and notify members?')){await query(db.from('rj_training_events').update({cancelled:true}).eq('id',e.id));await loadTraining();void refreshMessageBell()}}).className='event-cancel';
   if(!e.cancelled&&start<=new Date()){
    const records=await query(db.from('rj_training_records').select('*').eq('event_id',e.id));
+   if(records.length){let evolutionHost;button('Record / edit training evolutions',panel,()=>{const actor=user?.id,active=current,activePage=page;return rj530Editor(evolutionHost,id,'event',e.id,()=>!rj520Leaving&&user?.id===actor&&current===active&&page===activePage&&panel.isConnected);});evolutionHost=el('div','',panel);}
    const verify=el('details','',panel);el('summary','Verify attendance',verify);
    rj503BulkAttendance(verify,e,roster,records,checkins);
    for(const r of roster){const existing=records.find(x=>x.user_id===r.user_id);const row=el('div',(existing?.identity_at_record||r.profiles?.display_name||r.user_id)+(existing?' · '+durationText(existing.minutes)+' verified':''),verify);row.className='line';if(r.user_id!==user.id)button('Verify / correct',row,async()=>{const prior=existing?.minutes||e.planned_minutes;const value=prompt('Actual training duration (hours:minutes)',Math.floor(prior/60)+':'+String(prior%60).padStart(2,'0'));if(value===null)return;const match=/^(\d{1,2}):([0-5]\d)$/.exec(value.trim());const m=match?Number(match[1])*60+Number(match[2]):0;if(m<1||m>1440)throw Error('Enter duration as hours:minutes, for example 2:30');await query(db.rpc('rj_verify_training',{e:e.id,u:r.user_id,m}));await loadTraining()});}
@@ -3571,3 +3572,156 @@ async function rj529TrainingBreakdown(parent,d){
 }
 
 function rj529aMissingRPC(e){return e?.code==='PGRST202'||e?.code==='42883'||/could not find the function.*rj528[yz]_/i.test(e?.message||'');}
+
+// RC530: allocate existing verified general training minutes into distinct activities.
+// These allocations never create attendance or increase training totals.
+const rj530Categories=['Fire','EMS','Rescue','Safety','Equipment','Administration','Other'];
+const rj530Fields=['title','category','minutes','instructor','objectives','equipment'];
+function rj530Normalize(x){return {title:String(x.title||'').trim(),category:x.category||'Other',minutes:Number(x.minutes),instructor:String(x.instructor||'').trim(),objectives:String(x.objectives||'').trim(),equipment:String(x.equipment||'').trim()};}
+function rj530Key(r){return r.source_id+':'+r.user_id;}
+function rj530Duration(rows){return rows.reduce((sum,x)=>sum+Number(x.minutes),0);}
+function rj530Group(rows){
+ const groups=new Map();
+ for(const r of rows.filter(x=>x.editable)){
+  const counts=new Map();
+  for(const value of r.evolutions||[]){
+   const ev=rj530Normalize(value),signature=JSON.stringify(ev),n=(counts.get(signature)||0)+1;counts.set(signature,n);
+   const key=signature+':'+n;
+   if(!groups.has(key))groups.set(key,{...ev,people:new Set()});
+   groups.get(key).people.add(rj530Key(r));
+  }
+ }
+ return [...groups.values()];
+}
+function rj530Changes(rows,activities){
+ const editable=rows.filter(r=>r.editable),allowed=new Set(editable.map(rj530Key));
+ const allocations=new Map(editable.map(r=>[rj530Key(r),[]]));
+ for(const a of activities){
+  const ev=rj530Normalize(a);
+  if(!ev.title||ev.title.length>160||!rj530Categories.includes(ev.category)||!Number.isInteger(ev.minutes)||ev.minutes<1||ev.minutes>1440||ev.instructor.length>160||ev.objectives.length>2000||ev.equipment.length>250)throw Error('Complete the title, category and valid duration for every evolution.');
+  if(!a.people.size)throw Error('Select at least one participant for each evolution.');
+  for(const key of a.people){if(!allowed.has(key))throw Error('Participant is no longer editable. Reopen the session.');allocations.get(key).push(ev);}
+ }
+ const changes=[];
+ for(const r of editable){
+  const ev=allocations.get(rj530Key(r));
+  if(ev.length>50)throw Error('Maximum 50 evolutions per attendance record.');
+  if(rj530Duration(ev)>r.minutes)throw Error(r.name+': allocated time exceeds verified attendance ('+durationText(r.minutes)+').');
+  const original=(r.evolutions||[]).map(rj530Normalize);
+  if(JSON.stringify(original)!==JSON.stringify(ev))changes.push({source_id:r.source_id,user_id:r.user_id,expected:r.revision,evolutions:ev});
+ }
+ return changes;
+}
+function rj530Error(e){return e?.code==='PGRST202'||e?.code==='42883'?'Training evolution database setup required. Run RC530.sql in Supabase and retry.':(e?.message||String(e));}
+async function rj530Editor(host,d,k,s,valid=()=>true){
+ host.replaceChildren();el('p','Loading verified attendance…',host);
+ try{
+ const data=await query(db.rpc('rj530_load',{d,k,s}));
+ if(!valid()||!host.isConnected)return;
+ host.replaceChildren();
+ el('h3',data.title+' — Training evolutions',host);
+ el('p',data.completed_on+' · '+data.provider,host);
+ el('small','Allocate time within existing verified attendance. This does not add training hours. Verify any missing attendance before editing.',host);
+ if(k==='manual')el('small','Historical records are grouped by matching title, provider and date. Each named attendance record is independently selectable.',host);
+ const rows=data.rows||[],editable=rows.filter(x=>x.editable);
+ const counts=new Map();for(const r of rows)counts.set(r.name,(counts.get(r.name)||0)+1);
+ const positions=new Map();for(const r of rows){const i=(positions.get(r.name)||0)+1;positions.set(r.name,i);r.label=r.name+(counts.get(r.name)>1?' (record '+i+')':'');}
+ const locked=rows.filter(r=>!r.editable);
+ if(locked.length){const restricted=el('details','',host);el('summary','Independent review required ('+locked.length+')',restricted);for(const r of locked)el('p',r.label+' · '+durationText(r.minutes)+' verified · '+durationText(rj530Duration(r.evolutions||[]))+' allocated',restricted);}
+ if(!editable.length){el('p','No editable verified attendees. An independent training officer must edit these records.',host);return;}
+ const activities=rj530Group(rows),summary=el('section','',host),list=el('div','',host),message=el('p','',host);message.setAttribute('role','status');
+ function update(){
+  summary.replaceChildren();el('strong','Attendance allocation',summary);
+  for(const r of editable){
+   const total=activities.reduce((n,a)=>n+(a.people.has(rj530Key(r))?(Number(a.minutes)||0):0),0),remaining=r.minutes-total;
+   const p=el('p',r.label+' · '+durationText(total)+' of '+durationText(r.minutes)+' allocated'+(remaining>0?' · '+durationText(remaining)+' unallocated':remaining<0?' · '+durationText(-remaining)+' OVER':' · Complete'),summary);
+   if(remaining<0)p.style.color='#ff9696';
+  }
+ }
+ function render(){
+  list.replaceChildren();
+  if(!activities.length)el('p','No evolutions recorded. Select Add evolution to begin.',list);
+  for(const [i,a] of activities.entries()){
+   const card=el('section','',list);card.className='line rj530-evolution';el('h3','Evolution '+(i+1),card);
+   const field=(label,key,max,tag='input')=>{const n=el(tag,'',el('label',label,card));n.maxLength=max;n.value=a[key]||'';n.oninput=()=>{a[key]=n.value;};return n;};
+   field('Activity / skill covered','title',160);
+   const category=el('select','',el('label','Category',card));for(const c of rj530Categories)el('option',c,category).value=c;category.value=a.category;category.onchange=()=>a.category=category.value;
+   const times=el('div','',card);times.className='rj530-time';
+   const hours=el('input','',el('label','Hours',times)),mins=el('input','',el('label','Minutes',times));
+   hours.type=mins.type='number';hours.min=mins.min='0';hours.max='24';mins.max='59';hours.step=mins.step='1';
+   hours.value=String(Math.floor((Number(a.minutes)||0)/60));mins.value=String((Number(a.minutes)||0)%60);
+   const duration=()=>{const h=Number(hours.value),m=Number(mins.value);a.minutes=hours.value!==''&&mins.value!==''&&Number.isInteger(h)&&Number.isInteger(m)&&h>=0&&h<=24&&m>=0&&m<=59?h*60+m:NaN;update();};hours.oninput=mins.oninput=duration;
+   field('Instructor (optional)','instructor',160);field('Objectives / skills / results (optional)','objectives',2000,'textarea');field('Apparatus / equipment used (optional)','equipment',250);
+   const participants=el('details','',card);participants.open=true;const heading=el('summary','Participants ('+a.people.size+')',participants);
+   const checks=[];
+   const setCount=()=>{heading.textContent='Participants ('+a.people.size+')';update();};
+   button('Select all',participants,()=>{for(const [c,r] of checks){c.checked=true;a.people.add(rj530Key(r));}setCount();});
+   button('Clear selection',participants,()=>{for(const [c,r] of checks){c.checked=false;a.people.delete(rj530Key(r));}setCount();});
+   for(const r of editable){const l=el('label','',participants),c=el('input','',l);c.type='checkbox';c.checked=a.people.has(rj530Key(r));l.append(document.createTextNode(' '+r.label+' · '+durationText(r.minutes)));checks.push([c,r]);c.onchange=()=>{const key=rj530Key(r);if(c.checked)a.people.add(key);else a.people.delete(key);setCount();};}
+   button('Remove evolution',card,()=>{activities.splice(i,1);render();});
+  }
+  update();
+ }
+ button('+ Add evolution',host,()=>{activities.push({title:'',category:'Other',minutes:60,instructor:'',objectives:'',equipment:'',people:new Set(editable.map(rj530Key))});render();list.lastElementChild?.scrollIntoView({block:'nearest'});});
+ const save=button('Save evolution breakdown',host,async()=>{
+  message.textContent='';
+  if(!valid()||!host.isConnected)return;
+  try{
+   const changes=rj530Changes(rows,activities);
+   if(!changes.length){message.textContent='No changes to save.';return;}
+   if(!confirm('Save activity breakdown for '+changes.length+' verified attendance records? No training hours will be added.'))return;
+   save.disabled=true;await query(db.rpc('rj530_save',{d,k,s,changes}));
+   if(valid()&&host.isConnected){notice('Training evolution breakdown saved.');await rj530Editor(host,d,k,s,valid);}
+  }catch(e){message.textContent=rj530Error(e);}finally{save.disabled=false;}
+ });
+ render();
+ }catch(e){if(valid()&&host.isConnected){host.replaceChildren();el('p',rj530Error(e),host);button('Retry',host,()=>rj530Editor(host,d,k,s,valid));}}
+}
+async function rj530Workspace(parent,d){
+ const actor=user?.id,activePage=page;
+ const valid=()=>!rj520Leaving&&user?.id===actor&&current===d&&page===activePage&&parent.isConnected;
+ if(!valid())return;
+ if(can(d,'training')){
+  const panel=el('section','',parent);panel.dataset.rjStart='Record training evolutions';el('h2','Record training evolutions',panel);
+  el('p','Open a completed, verified training session to document each activity and who participated, without adding hours.',panel);
+  const year=el('input','',el('label','Training year',panel));year.type='number';year.min='1900';year.max='2100';year.value=String(new Date().getFullYear());
+  const result=el('div','',panel),editor=el('div','',panel);let seq=0;
+  async function load(){
+   const ticket=++seq;result.replaceChildren();editor.replaceChildren();
+   try{
+    const y=Number(year.value);if(!Number.isInteger(y)||y<1900||y>2100)throw Error('Enter a year from 1900 to 2100');
+    const rows=await query(db.rpc('rj530_sessions',{d,y}));if(!valid()||ticket!==seq||!panel.isConnected)return;
+    const search=el('input','',el('label','Search completed training',result));search.placeholder='Title, provider, or date';
+    const sessions=el('div','',result);
+    function show(){sessions.replaceChildren();const term=search.value.trim().toLowerCase(),filtered=rows.filter(r=>[r.title,r.provider,r.completed_on].some(v=>String(v||'').toLowerCase().includes(term)));if(!filtered.length)el('p','No matching verified training sessions.',sessions);
+     for(const r of filtered){const item=el('div','',sessions);item.className='line';el('strong',r.title,item);el('p',r.completed_on+' · '+r.provider+' · '+r.attendance_count+' verified record(s) · up to '+durationText(r.max_minutes),item);button('Record / edit evolutions',item,async()=>{const local=++seq;await rj530Editor(editor,d,r.kind,r.source_id,()=>valid()&&local===seq&&panel.isConnected);if(valid()&&local===seq)editor.scrollIntoView({block:'start'});});}}
+    search.oninput=show;show();
+   }catch(e){if(valid()&&ticket===seq)el('p',rj530Error(e),result);}
+  }
+  button('Find completed training',panel,load);year.onchange=wrap(load);await load();
+ }
+ if(!valid())return;
+ const report=el('section','',parent);report.dataset.rjStart='Training evolution history';el('h2','Training evolution history',report);
+ const year=el('input','',el('label','Reporting year',report));year.type='number';year.min='1900';year.max='2100';year.value=String(new Date().getFullYear());
+ const person=el('select','',el('label','Member / scope',report));el('option','My training — all departments',person).value='own';
+ if(can(d,'training')){try{const roster=await officerRoster(d,'training');if(!valid())return;for(const r of roster)el('option',(r.profiles?.display_name||r.user_id)+' — '+(depts.find(x=>x.id===d)?.name||'department'),person).value=r.user_id;}catch(e){el('small','Department roster unavailable; showing your training only.',report);}}
+ const result=el('div','',report);let seq=0;
+ async function refresh(){
+  const ticket=++seq;result.replaceChildren();
+  try{
+   const y=Number(year.value);if(!Number.isInteger(y)||y<1900||y>2100)throw Error('Enter a year from 1900 to 2100');
+   const own=person.value==='own',records=await query(db.rpc('rj530_report',{d:own?null:d,u:own?actor:person.value,y}));
+   if(!valid()||ticket!==seq||!report.isConnected)return;
+   const totals=new Map(),csv=[];let total=0;
+   for(const r of records){
+    const section=el('section','',result);el('strong',r.title+' · '+r.completed_on,section);el('small',r.provider+' · '+durationText(r.minutes)+' verified attendance',section);
+    if(!r.allocation_valid){el('p','Attendance duration changed. Officer correction required; excluded from categorized totals.',section);continue;}
+    for(const e of r.evolutions){total+=e.minutes;totals.set(e.category,(totals.get(e.category)||0)+e.minutes);el('p',e.title+' · '+e.category+' · '+durationText(e.minutes),section);if(e.instructor)el('small','Instructor: '+e.instructor,section);if(e.objectives)el('p',e.objectives,section);if(e.equipment)el('small','Equipment: '+e.equipment,section);csv.push({session:r.title,date:r.completed_on,provider:r.provider,activity:e.title,category:e.category,minutes:e.minutes,instructor:e.instructor,objectives:e.objectives,equipment:e.equipment});}
+   }
+   const summary=el('section','',null);el('h3','Categorized training: '+durationText(total),summary);el('small','Allocation of existing verified hours; not additional training credit.',summary);for(const [k,v] of totals)el('p',k+' · '+durationText(v),summary);
+   if(!records.length)el('p','No training evolution breakdowns for this year.',summary);
+   if(csv.length)button('Download evolution breakdown CSV',summary,()=>downloadReport('Training-evolutions',y,['session','date','provider','activity','category','minutes','instructor','objectives','equipment'],csv));result.prepend(summary);
+  }catch(e){if(valid()&&ticket===seq)el('p',rj530Error(e),result);}
+ }
+ year.onchange=person.onchange=wrap(refresh);button('Refresh evolution history',report,refresh);await refresh();
+}

@@ -2,9 +2,9 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '531'){
+if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== '535'){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
- message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 531. Reload the current release.';
+ message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript 535. Reload the current release.';
  const retry=document.createElement('button');retry.type='button';retry.textContent='Reload current ReadyJake';
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.set('rj_reload',Date.now().toString());location.replace(url.href);};
  message.append(document.createElement('br'),retry);
@@ -2558,7 +2558,7 @@ function rj514Indicators(row){
    (t.requirements?t.complete+' / '+t.requirements+' targets complete':'No configured targets')+' · '+durationText(t.minutes)+(t.pending?' · '+t.pending+' awaiting review':''));
  }
  if(q){
-  add('Qualifications',q.expired?'danger':q.expiring||q.pending?'warning':q.verified?'normal':'unknown',
+  add('Certifications / credentials',q.expired?'danger':q.expiring||q.pending?'warning':q.verified?'normal':'unknown',
    q.verified+' verified · '+q.expired+' expired · '+q.expiring+' due within 90 days'+(q.pending?' · '+q.pending+' pending':''));
  }
  if(e){
@@ -2588,7 +2588,7 @@ async function rj514Load(d){
  button('‹ Officer’s Dashboard',toolbar,()=>rj513Open(d)).className='secondary';
  button('Refresh',toolbar,()=>rj514Load(d)).className='secondary';
  const status=el('p','Loading recorded readiness…',host);status.setAttribute('role','status');
- let data;try{data=await query(db.rpc('rj514_readiness',{d}));}catch(e){if(valid())status.textContent='Readiness unavailable: '+(e.message||String(e));return}
+ let data;try{data=await query(db.rpc('rj535_readiness',{d}));}catch(e){if(valid())status.textContent=e?.code==='PGRST202'?'Readiness update required: run RC535.sql, then select Refresh.':'Readiness unavailable: '+(e.message||String(e));return}
  if(!valid())return;
  status.textContent=depts.find(x=>x.id===d)?.name+' · '+data.year+' · refreshed '+new Date(data.as_of).toLocaleString();
  status.className='muted';
@@ -2644,13 +2644,36 @@ async function rj514Load(d){
    if(data.personnel)button('View member ›',card,()=>{if(!valid())return;rjDirectoryState.set(actor+':personnel:'+d,{search:'',filter:'all',selected:x.user_id,account:'all'});return go('personnel')}).className='secondary rj514-member-link';
    for(const c of x.indicator.checks){const line=el('div','',card);line.className='rj514-check';badge(line,c.tone,c.name);el('small',c.description,line);}
    if(!x.indicator.checks.length)el('p','Only participation data is available with your current permissions.',card);
+   const aq=x.apparatus_qualifications;
+   if(aq){
+    const line=el('div','',card);line.className='rj514-check';
+    badge(line,aq.expired?'danger':aq.expiring?'warning':aq.qualified?'normal':'unknown','Apparatus qualifications');
+    el('small',aq.qualified+' qualified · '+aq.expired+' expired · '+aq.expiring+' due within 90 days'+(aq.training?' · '+aq.training+' in training':'')+(aq.revoked?' · '+aq.revoked+' revoked':''),line);
+    if(aq.items?.length){
+     const details=el('details','',card);el('summary','Apparatus qualification details',details);
+     for(const unit of aq.items){
+      const r=el('div','',details);r.className='rj514-participation';
+      el('strong',[unit.unit_number,unit.name].filter(Boolean).join(' · '),r);
+      const state=({qualified:'Qualified',expired:'Expired',training:'In training',revoked:'Revoked'})[unit.status]||'Unknown';
+      el('small',state+' · '+rj528yScope(unit.scope)+(unit.expires_on?' · Expires '+unit.expires_on:'')+(unit.service_status?' · '+unit.service_status:''),r);
+     }
+    }
+   }
    if(x.participation?.length){
     const p=el('details','',card);el('summary','Recorded participation'+(hasDecline(x)?' · lower rate in recent period':''),p);
-    for(const a of x.participation){const r=el('div','',p);r.className='rj514-participation';el('strong',a.kind,r);
+    for(const a of x.participation){const r=el('div','',p);r.className='rj514-participation';el('strong',a.kind==='Hosted training'?'Hosted training attendance (events)':a.kind,r);
      el('small','YTD: '+a.ytd+' / '+a.ytd_total+(a.ytd_total?' · '+Math.round(100*a.ytd/a.ytd_total)+'%':' · no logged events'),r);
      const n=rj514Trend(a);
      el('small','Last 90 days: '+a.recent+'/'+a.recent_total+' · previous 90: '+a.previous+'/'+a.previous_total+(n===null?' · insufficient events to compare':' · '+(n>0?'+':'')+n+' percentage points'),r);
     }
+    if(x.training?.hosted_minutes!=null&&x.training?.manual_minutes!=null){
+     const r=el('div','',p);r.className='rj514-participation';el('strong','Verified training hours (YTD)',r);
+     el('small',durationText(x.training.minutes)+' total · '+durationText(x.training.hosted_minutes)+' hosted · '+durationText(x.training.manual_minutes)+' manually recorded',r);
+     el('small','Department-verified manual training earns training hours, but not hosted event attendance. For scheduled training, record attendance against the existing event.',r);
+    }
+   }else if(x.training?.hosted_minutes!=null&&x.training?.manual_minutes!=null){
+    const r=el('div','',card);r.className='rj514-participation';el('strong','Verified training hours (YTD)',r);
+    el('small',durationText(x.training.minutes)+' total · '+durationText(x.training.hosted_minutes)+' hosted · '+durationText(x.training.manual_minutes)+' manually recorded',r);
    }
    if(x.training?.items?.length||x.qualifications?.items?.length||x.equipment?.items?.length||x.qualifications?.no_date||x.equipment?.no_date||x.equipment?.unknown_condition){
     const detail=el('details','',card);el('summary','Requirement and renewal details',detail);

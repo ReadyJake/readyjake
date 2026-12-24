@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='539';
+const READYJAKE_UI_RELEASE='540';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -3115,8 +3115,8 @@ async function rj528rWorkspace(d,c,host){
   const action=el('div','',content);action.className='rj528r-actions';
   button('Download PDF',action,async()=>{if(!valid())return;const revision=report.revision;const latest=await get();if(!valid())return;if(latest?.revision!==revision||latest?.status==='draft'){report=latest;draw();throw Error('The report changed. Review the current approved copy before downloading.');}rj528sDownload(rj528xDisplayReport(latest,context.timezone))});
   button('Print / save as PDF',action,async()=>{if(!valid())return;const revision=report.revision;const latest=await get();if(!valid())return;if(latest?.revision!==revision||latest?.status==='draft'){report=latest;draw();throw Error('The report changed. Review the current approved copy before printing.');}rj528rPrint(card)});
-  if(report.association==='linked'&&s.association&&s.association!=='linked')el('p','Linked after approval. This PDF preserves the original approved copy; return to draft and reapprove if you want dispatch identifiers printed.',content);
-  if(status==='approved'&&!report.first_attempt_at)button('Return to draft',action,async()=>{if(!valid()||!confirm('Unlock this report for corrections? Previously downloaded copies cannot be recalled. The corrected revision must be approved again.'))return;await query(db.rpc('rj528w_unapprove',{d,rid,expected:report.revision}));await refresh()});
+  if(report.association==='linked'&&s.association&&s.association!=='linked')el('p','Linked after approval. This PDF preserves the original approved copy; select Edit / make changes and reapprove if you want dispatch identifiers printed.',content);
+  if(status==='approved'&&!report.first_attempt_at)button('Edit / make changes',action,async()=>{if(!valid()||!confirm('Edit this approved report? It will be returned to draft and must be approved again after your changes. Previously downloaded copies cannot be recalled.'))return;await query(db.rpc('rj528w_unapprove',{d,rid,expected:report.revision}));await refresh()});
  }
  draw();
 }

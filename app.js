@@ -1262,7 +1262,7 @@ window.addEventListener('online',()=>{if(user&&!rj520Leaving)void rj520AccessChe
 function rjCallCategory(c){return c.call_category||c.dispatch_category||(/^WORF(?:\s|$)/i.test((c.incident_number||'').trim())?'fire':/^WORM(?:\s|$)/i.test((c.incident_number||'').trim())?'ems':'unclassified')}
 function rjCallCategoryLabel(c){return ({fire:'Fire',ems:'EMS',both:'Fire + EMS',unclassified:'Unclassified'})[rjCallCategory(c)]||'Unclassified'}
 function rj544Window(c){const a=Date.parse(c.started_at),b=Date.parse(c.ended_at);return Number.isFinite(a)&&Number.isFinite(b)&&b>=a?Math.round((b-a)/60000):null;}
-function rj544Basis(r){return r?.rj544_time_basis==='incident_window'?' · incident-window estimate (arrival unknown)':r?.rj544_time_basis==='response_signon'?' · responding-to-clear time (arrival unknown)':r?.scene_arrived_at&&r?.scene_departed_at?' · scene time':'';}
+function rj544Basis(r){if(r?.rj548_apparatus_label&&!r?.rj547_manual_clear)return ' · apparatus scene time';if(r?.rj547_manual_clear)return r?.scene_arrived_at?' · individual clear (officer)':' · individual clear recorded (arrival unknown)';return r?.rj544_time_basis==='incident_window'?' · incident-window estimate (arrival unknown)':r?.rj544_time_basis==='response_signon'?' · responding-to-clear time (arrival unknown)':r?.scene_arrived_at&&r?.scene_departed_at?' · scene time':'';}
 function rj544Mismatch(c,r){const n=rj544Window(c);return n!==null&&r?.assignment==='Scene'&&r.minutes!=null&&r.minutes>n;}
 async function rj544Reconcile(d,c,refresh){
  if(current!==d||!c.ended_at)return;const n=rj544Window(c);
@@ -1292,7 +1292,7 @@ async function loadCalls(reportYear){
   el('p',`${active.length} logged incidents · ${mine.length} attended by you · ${durationText(mine.reduce((s,x)=>s+(x.minutes||0),0))} recorded response time`,out);
   if(calls.length===1000)el('p','Showing up to 1,000 incidents; totals may be incomplete.',out);
   const search=personnelField(out,'Search incident / run number, service location, type or status','');const count=el('p','',out);const cards=el('div','',out);const apply=()=>{let shown=0;for(const card of cards.children){const cat=card.dataset.category;card.hidden=!(filter.value==='all'||cat===filter.value||(cat==='both'&&['fire','ems'].includes(filter.value)))||!card.dataset.search.includes(search.value.trim().toLowerCase());if(!card.hidden)shown++;}count.textContent=shown+' matching incident(s)';filter.dataset.serviceAccent=filter.value;};search.oninput=apply;filter.onchange=apply;
-  for(const c of calls){const card=el('section','',cards);card.dataset.category=rjCallCategory(c);card.dataset.search=[c.incident_number,c.run_number,c.kind,rjCallCategoryLabel(c)].join(' ').toLowerCase();card.dataset.callId=c.id;el('h3',c.incident_number+' · '+c.kind,card);el('p','Department run #: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),card);el('p',new Date(c.started_at).toLocaleString()+(c.ended_at?' – '+new Date(c.ended_at).toLocaleString():'')+(c.cancelled?' · Cancelled':''),card);const own=entries.find(x=>x.call_id===c.id), sub=submissions.find(x=>x.call_id===c.id);const elapsed=rj544Window(c);if(elapsed!==null)el('p',(c.rj544_clear_confirmed_at?'Incident dispatch-to-clear: ':'Recorded incident interval: ')+durationText(elapsed),card);el('p',own?`Your attendance: Verified · ${own.assignment} · ${own.minutes===null?'Time unknown':durationText(own.minutes)}${rj544Basis(own)}`:sub?.status==='pending'?`Your attendance: Pending officer review · ${sub.assignment} · ${sub.minutes??'Unknown'} min`:sub?.status==='denied'?'Your attendance: Denied — you may resubmit':'No personal attendance recorded',card);
+  for(const c of calls){const card=el('section','',cards);card.dataset.category=rjCallCategory(c);card.dataset.search=[c.incident_number,c.run_number,c.kind,rjCallCategoryLabel(c)].join(' ').toLowerCase();card.dataset.callId=c.id;el('h3',c.incident_number+' · '+c.kind,card);el('p','Department run #: '+(c.run_number||'Not assigned')+' · '+rjCallCategoryLabel(c),card);el('p',new Date(c.started_at).toLocaleString()+(c.ended_at?' – '+new Date(c.ended_at).toLocaleString():'')+(c.cancelled?' · Cancelled':''),card);const own=entries.find(x=>x.call_id===c.id), sub=submissions.find(x=>x.call_id===c.id);const elapsed=rj544Window(c);if(elapsed!==null)el('p',(c.rj544_clear_confirmed_at?'Incident dispatch-to-clear: ':'Recorded incident interval: ')+durationText(elapsed),card);el('p',own?`Your attendance: Verified · ${own.rj548_apparatus_label||own.assignment} · ${own.minutes===null?'Time unknown':durationText(own.minutes)}${rj544Basis(own)}`:sub?.status==='pending'?`Your attendance: Pending officer review · ${sub.assignment} · ${sub.minutes??'Unknown'} min`:sub?.status==='denied'?'Your attendance: Denied — you may resubmit':'No personal attendance recorded',card);
    const actions=el('div','',card);actions.className='rj-incident-actions';
    if(manage&&!c.cancelled&&c.rj544_clear_confirmed_at&&own?.assignment==='Scene'&&['incident_window','response_signon'].includes(own.rj544_time_basis)){button('Refresh radio times',actions,async()=>{await rjSyncRadioAttendance(d,c);await render();});}
    if(manage&&!c.cancelled&&['fire','ems'].includes(rjCallCategory(c))&&rj544Mismatch(c,own)){el('p','Verified time exceeds the incident interval.',card).className='muted';button('Confirm clear / fix attendance time',actions,()=>rj544Reconcile(d,c,render));}
@@ -1320,6 +1320,70 @@ async function callForm(d,c,host){host.querySelector('.call-form')?.remove();con
  const save=button('Save incident',f,async()=>{if(save.disabled)return;save.disabled=true;try{if(current!==d||!num.value.trim()||!kind.value.trim()||!start.value)throw Error('Incident number, type and start time required');const data={incident_number:num.value.trim(),run_number:run.value.trim()||null,call_category:classification.value||null,kind:kind.value.trim(),started_at:new Date(start.value).toISOString(),ended_at:end.value?new Date(end.value).toISOString():null};if(data.ended_at&&Date.parse(data.ended_at)<Date.parse(data.started_at))throw Error('Clear time must follow start time');const matches=await query(db.from('rj_calls').select('id,incident_number').eq('department_id',d).ilike('incident_number',data.incident_number.replace(/[\\%_]/g,x=>'\\'+x)));if(matches.some(x=>x.id!==c?.id))throw Error('Incident number already exists in this department');if(c&&!c.cancelled){if(data.ended_at&&Date.parse(data.ended_at)!==Date.parse(c.ended_at)&&!confirm('Save this as the actual incident clear time? For single-service calls, ReadyJake reconciles the response metrics and verified durations.'))return;await query(db.rpc('rj544_edit_incident',{c:c.id,p:data,expected_revision:latest?.id??null,expected_start:c.started_at,expected_end:c.ended_at??null}));}else if(c)await query(db.from('rj_calls').update(data).eq('id',c.id).eq('department_id',d));else await query(db.from('rj_calls').insert({...data,department_id:d,created_by:user.id}));rjCloseIncidentWindow();await loadCalls(new Date(start.value).getFullYear());notice('Incident saved')}finally{save.disabled=false}});button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove());
 }
 
+// RC547: independently save a member's individual scene-clear timestamp.
+function rj547MemberClear(d,c,r,timing,host,action,reload){
+ const zone=timing.timezone||'America/New_York',day=rj542Local(c.started_at,zone).slice(0,10),metrics=timing.metrics||[],radio=(timing.radio||[]).filter(x=>x.user_id===r.user_id),local=v=>rj542Local(v,zone);
+ const service=r.scene_time_service|| (metrics.length===1?metrics[0].service:radio.length===1?radio[0].service:null);
+ const get=svc=>{
+  const m=metrics.find(x=>x.service===svc),log=radio.find(x=>x.service===svc),saved=!r.scene_time_service||r.scene_time_service===svc;
+  const arrival=(saved?r.scene_arrived_at:null)||log?.scene_at||null;
+  let clear=saved?r.scene_departed_at:null;
+  if(!r.rj547_manual_clear&&log?.departed_at&&(!clear||clear===m?.clear_at))clear=log.departed_at;
+  return {m,log,arrival,clear,defaultClear:clear||m?.clear_at||null};
+ };
+ if(service){const x=get(service);el('p','Responding '+rj543Clock(x.log?.responding_at,zone,day)+' · On scene '+rj543Clock(x.arrival,zone,day)+' · '+(x.clear?'Clear '+rj543Clock(x.clear,zone,day):'Individual clear not recorded'),host);}
+ const toggle=button(r.rj547_manual_clear?'Edit individual clear time':'Set clear time',host,()=>{
+  const existing=host.querySelector('.rj547-member-clear');if(existing){existing.remove();return;}
+  const panel=el('section','',host);panel.className='rj547-member-clear';el('h4','Individual clear time',panel);
+  if(!metrics.length){el('p','Classify this incident as Fire or EMS before saving times.',panel);return;}
+  const picker=metrics.length>1?maintenanceSelect(panel,'Response service',[["",'Select service'],...metrics.map(m=>[m.service,m.service==='ems'?'EMS':'Fire'])],service||''):null;
+  if(picker&&r.scene_time_service)picker.disabled=true;
+  const dep=personnelField(panel,'Actual clear / returning time','','datetime-local');dep.step='1';
+  const arr=personnelField(panel,'On-scene time (from radio log; correct if needed)','','datetime-local');arr.step='1';
+  const guidance=el('p','',panel);guidance.className='muted';
+  const preview=el('p','',panel);preview.setAttribute('role','status');
+  const svc=()=>picker?picker.value:metrics[0].service;
+  const update=()=>{
+   const a=rj542WallInstant(arr.value,zone),b=rj542WallInstant(dep.value,zone),m=get(svc()).m;
+   if(!svc()){preview.textContent='Select the response service.';return;}
+   if(!dep.value){preview.textContent='Enter the time this member left the scene.';return;}
+   if(b===null||(arr.value&&a===null)||(a!==null&&b<a)){preview.textContent='Check arrival and clear time.';return;}
+   if(m?.clear_at&&b>Date.parse(m.clear_at)){preview.textContent='Clear is later than incident all-clear. Correct the incident time first.';return;}
+   preview.textContent=a===null?'Arrival unknown. Clear will be saved; exact scene minutes remain unknown.':'On scene: '+Math.round((b-a)/60000)+' min';
+  };
+  const fill=()=>{const x=get(svc());arr.value=local(x.arrival);dep.value=local(x.defaultClear);guidance.textContent=x.m?.clear_at?'Incident all-clear: '+rj543Clock(x.m.clear_at,zone,day)+' · Saving here changes only this member.':'No incident all-clear recorded · Saving here changes only this member.';update();};
+  if(picker)picker.onchange=fill;arr.oninput=update;dep.oninput=update;fill();
+  action('Save member clear time',panel,async()=>{
+   const a=rj542WallInstant(arr.value,zone),b=rj542WallInstant(dep.value,zone);
+   if(!svc()||b===null||(arr.value&&a===null)||a!==null&&b<a)throw Error('Enter a valid individual clear and arrival time');
+   if(a===null&&r.minutes!=null&&!confirm('Arrival is unknown. Save the individual clear and mark scene minutes unknown until arrival is recorded?'))return;
+   const result=await query(db.rpc('rj547_save_member_clear',{c:c.id,u:r.user_id,svc:svc(),expected:r.recorded_at??null,p:{timezone:zone,arrived_at:arr.value||null,departed_at:dep.value}}));
+   await reload('Member clear saved'+(result.minutes==null?' · Arrival unknown':' · '+result.minutes+' min on scene'));
+  });
+  button('Cancel',panel,()=>panel.remove());
+ });
+}
+
+function rj548ApparatusEditor(d,c,timing,host,action,reload){
+ const units=timing.units||[];if(!units.length)return;
+ const zone=timing.timezone||'America/New_York',day=rj542Local(c.started_at,zone).slice(0,10);
+ const box=el('section','',host);el('h3','Apparatus times',box);
+ el('p','Radio log fills unit times. Correct a unit once to update its verified crew. Missing unit clear stays unknown; station/direct members are separate.',box);
+ for(const u of units.filter(u=>u.active||u.scene_at||u.clear_at)){
+  const l=el('section','',box);el('strong',u.label,l);const fmt=v=>rj543Clock(v,zone,day);
+  el('p','Responding '+fmt(u.responding_at)+' · On scene '+fmt(u.scene_at)+' · Clear '+fmt(u.clear_at)+' · In quarters '+fmt(u.available_at)+' · '+(u.minutes==null?'Unknown scene minutes':u.minutes+' min on scene'),l);
+  const edit=el('details','',l);el('summary','Correct apparatus times',edit);const fields={};
+  for(const [k,label] of [['responding_at','Responding'],['scene_at','On scene'],['clear_at','Clear of scene'],['available_at','Back in quarters']]){fields[k]=personnelField(edit,label,rj542Local(u[k],zone),'datetime-local');fields[k].step='1';}
+  action('Save apparatus times',edit,async()=>{const p={timezone:zone};for(const [k,v] of Object.entries(fields))p[k]=v.value||null;const n=await query(db.rpc('rj548_save_unit',{c:c.id,aid:u.apparatus_id,p}));await reload('Apparatus times saved · '+n+' crew record(s) updated');});
+ }
+}
+function rj548CrewPicker(d,c,r,timing,host,action,reload){
+ const units=(timing.units||[]).filter(u=>u.active);if(!units.length||r.rj547_manual_clear)return;
+ const edit=el('details','',host);el('summary',r.rj548_apparatus_label?'Change apparatus':'Assign apparatus',edit);
+ const picker=maintenanceSelect(edit,'Apparatus', [['','Select apparatus'],...units.map(u=>[u.apparatus_id,u.label])],r.rj548_apparatus_id||'');
+ action('Save crew assignment',edit,async()=>{if(!picker.value)throw Error('Select an apparatus');await query(db.rpc('rj548_apply_crew',{c:c.id,u:r.user_id,aid:picker.value}));await reload('Crew assignment saved');});
+}
+
 async function callAttendance(d,c,host,render){host.querySelector('.call-attendance')?.remove();const f=el('section','',host);f.className='call-attendance';el('h3','Incident attendance',f);
  if(!c.cancelled&&can(d,'attendance'))try{await rjSyncRadioAttendance(d,c)}catch(e){el('p','Automatic radio attendance sync unavailable: '+e.message,f);}
  if(!c.cancelled&&can(d,'attendance'))button('Actual times / all clear',f,()=>rjOpenIncidentWindow('Actual incident times',d,c,h=>rj543TimingEditor(d,c,h,render)));
@@ -1330,8 +1394,9 @@ async function callAttendance(d,c,host,render){host.querySelector('.call-attenda
  const feedback=el('p','',f);feedback.setAttribute('role','status');
  const reload=async msg=>{if(render)await render();if(host.isConnected&&current===d){await callAttendance(d,c,host,render);const status=host.closest('dialog')?.querySelector('.rj-window-status');if(status)status.textContent=msg;}notice(msg)};
  const action=(label,parent,fn)=>{const b=button(label,parent,async()=>{if(current!==d||!f.isConnected)throw Error('Department changed');b.disabled=true;feedback.textContent='Saving…';try{await fn()}catch(e){feedback.textContent=e.message||String(e);throw e}finally{b.disabled=false}});return b};
- for(const r of subs.filter(x=>x.status==='pending'&&!rows.some(y=>y.user_id===x.user_id))){const l=el('section','',f);el('strong',name(r.user_id),l);const radioMinutes=r.assignment==='Scene'&&r.minutes==null?rj543PendingMinutes(timing,r.user_id):null;el('p',`Pending review · ${r.assignment} · ${r.minutes??radioMinutes??'Unknown'} min${radioMinutes!=null?' (radio-derived on approval)':''}`,l);if(r.user_id===user.id){action('Approve my attendance',l,async()=>{if(!confirm('Confirm your attendance against dispatch logs or another reliable record?')){feedback.textContent='';return}await query(db.rpc('rj543_approve_pending',{c:c.id,u:r.user_id}));await reload('Your attendance approved')})}else for(const approve of [true,false])action(approve?'Approve':'Deny',l,async()=>{if(approve)await query(db.rpc('rj543_approve_pending',{c:c.id,u:r.user_id}));else await query(db.rpc('rj_call_review',{c:c.id,u:r.user_id,approve:false}));await reload(approve?'Attendance approved':'Submission denied')});}
- for(const r of rows){const l=el('section','',f);el('strong',r.identity_at_record||name(r.user_id),l);el('p',`Verified · ${r.assignment} · ${r.minutes??'Unknown'} min${rj544Basis(r)}`,l);if(r.user_id!==user.id)action('Remove',l,async()=>{if(!confirm('Remove attendance entry?')){feedback.textContent='';return}await query(db.rpc('rj_record_call',{c:c.id,u:r.user_id,a:r.assignment,m:r.minutes,remove_entry:true}));await reload('Attendance removed')});}
+ if(!c.cancelled&&can(d,'attendance'))rj548ApparatusEditor(d,c,timing,f,action,reload);
+ for(const r of subs.filter(x=>x.status==='pending'&&!rows.some(y=>y.user_id===x.user_id))){const l=el('section','',f);el('strong',name(r.user_id),l);const unit=(timing.units||[]).find(u=>u.apparatus_id===r.rj548_apparatus_id);const radioMinutes=r.rj548_apparatus_label?unit?.minutes??null:r.assignment==='Scene'&&r.minutes==null?rj543PendingMinutes(timing,r.user_id):null;el('p',`Pending review · ${r.rj548_apparatus_label||r.assignment} · ${r.rj548_apparatus_label?(radioMinutes??'Unknown'):(r.minutes??radioMinutes??'Unknown')} min${radioMinutes!=null?' (radio-derived on approval)':''}`,l);if(r.rj548_apparatus_label)el('small','Apparatus scene times will be inherited on approval.',l);else if(r.assignment==='Scene')el('small','Approve attendance to set an individual clear time.',l);if(r.user_id===user.id){action('Approve my attendance',l,async()=>{if(!confirm('Confirm your attendance against dispatch logs or another reliable record?')){feedback.textContent='';return}await query(db.rpc('rj543_approve_pending',{c:c.id,u:r.user_id}));await reload('Your attendance approved')})}else for(const approve of [true,false])action(approve?'Approve':'Deny',l,async()=>{if(approve)await query(db.rpc('rj543_approve_pending',{c:c.id,u:r.user_id}));else await query(db.rpc('rj_call_review',{c:c.id,u:r.user_id,approve:false}));await reload(approve?'Attendance approved':'Submission denied')});}
+ for(const r of rows){const l=el('section','',f);el('strong',r.identity_at_record||name(r.user_id),l);el('p',`Verified · ${r.rj548_apparatus_label||r.assignment} · ${r.minutes??'Unknown'} min${rj544Basis(r)}`,l);if(!c.cancelled&&can(d,'attendance')&&r.assignment==='Scene'&&roster.some(x=>x.user_id===r.user_id)){rj547MemberClear(d,c,r,timing,l,action,reload);rj548CrewPicker(d,c,r,timing,l,action,reload);}if(r.user_id!==user.id)action('Remove',l,async()=>{if(!confirm('Remove attendance entry?')){feedback.textContent='';return}await query(db.rpc('rj_record_call',{c:c.id,u:r.user_id,a:r.assignment,m:r.minutes,remove_entry:true}));await reload('Attendance removed')});}
  for(const r of subs.filter(x=>x.status==='denied'&&!rows.some(y=>y.user_id===x.user_id)))el('p',name(r.user_id)+' · Denied',f);
  el('h3','Record responders',f);el('p',`${roster.length} active members · ${rows.length} verified responders`,f);el('p','Select members with the same assignment and actual duration. The dispatch record length is not the on-scene duration; leave unknown minutes blank. Existing verified entries are not overwritten by bulk entry.',f);
  const checks=[];for(const r of roster.filter(x=>!rows.some(y=>y.user_id===x.user_id))){const l=el('label','',f);l.className='rj-attendance-choice';const check=el('input','',l);check.type='checkbox';check.value=r.user_id;l.append(document.createTextNode(r.display_name+(r.user_id===user.id?' · you':'')+(subs.some(x=>x.user_id===r.user_id&&x.status==='pending')?' · pending':'')));checks.push(check)}
@@ -1347,7 +1412,25 @@ async function callAttendance(d,c,host,render){host.querySelector('.call-attenda
 function callLink(t){const u=new URL(location.origin+location.pathname);u.searchParams.set('call_checkin',t);return u.href}
 async function drawCallQR(t,host){const lib=await import('https://esm.sh/qrcode@1.5.4');const image=el('img','',host);image.alt='Scan to submit response attendance';image.style.cssText='width:320px;max-width:100%;display:block;margin:12px auto';image.src=await (lib.default||lib).toDataURL(callLink(t),{width:400,margin:4});const a=el('a','Open attendance link',host);a.href=callLink(t);a.style.color='#f0d39a'}
 async function callQR(c,host){const t=await query(db.rpc('rj_call_open',{c:c.id}));host.querySelector('.call-qr')?.remove();const box=el('section','',host);box.className='call-qr';el('p','Scan to submit participation. A standalone code can be valid for up to 24 hours; station publication uses the department’s shorter window.',box);await drawCallQR(t,box)}
-async function callSubmission(c,host,t=null){host.querySelector('.call-submission')?.remove();const f=el('section','',host);f.className='call-submission';el('h3',c.incident_number+' · '+c.kind,f);const existing=(await query(db.from('rj_call_submissions').select('*').eq('call_id',c.id).eq('user_id',user.id)))[0];if(existing)el('p','Submission status: '+existing.status,f);const a=maintenanceSelect(f,'Participation',['Scene','Station','Standby','Other'].map(x=>[x,x]),existing?.assignment||'Scene');const m=personnelField(f,'Response minutes (optional)',String(existing?.minutes??''),'number');m.min='0';m.max='10080';m.step='1';button('Submit for officer review',f,async()=>{const minutes=m.value===''?null:Number(m.value);if(minutes!==null&&(!Number.isInteger(minutes)||minutes<0||minutes>10080))throw Error('Invalid response minutes');await query(db.rpc('rj_call_submit',{c:c.id,a:a.value,m:minutes,t}));if(t){const url=new URL(location.href);url.searchParams.delete('call_checkin');history.replaceState(null,'',url);host.remove()}else {f.remove();if(host.closest('dialog.rj-incident-window'))rjCloseIncidentWindow();}if(page==='calls')await loadCalls();notice('Participation submitted for review')});button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove())}
+async function callSubmission(c,host,t=null){
+ host.querySelector('.call-submission')?.remove();const f=el('section','',host);f.className='call-submission';el('h3',c.incident_number+' · '+c.kind,f);
+ const existing=(await query(db.from('rj_call_submissions').select('*').eq('call_id',c.id).eq('user_id',user.id)))[0];
+ const opts=await query(db.rpc('rj548_member_options',{c:c.id}));if(!f.isConnected)return;
+ if(existing)el('p','Submission status: '+existing.status,f);
+ let submit;
+ if(opts.fire){
+  el('p','Select the apparatus you rode, Station if you stayed there, or Direct to scene.',f);
+  const choices=[['','Select participation'],...(opts.units||[]).map(a=>[a.id,a.label]),['station','Station / standby'],['direct','Direct to scene']];
+  const previous=existing?.rj548_apparatus_id||(['station','direct'].includes(existing?.rj548_choice)?existing.rj548_choice:'');
+  const choice=maintenanceSelect(f,'Your participation',choices,previous);
+  submit=async()=>{if(!choice.value)throw Error('Select an apparatus, Station, or Direct to scene');await query(db.rpc('rj548_submit',{c:c.id,choice:choice.value,t:t||null}));};
+ }else{
+  const a=maintenanceSelect(f,'Participation',['Scene','Station','Standby','Other'].map(x=>[x,x]),existing?.assignment||'Scene');const m=personnelField(f,'Response minutes (optional)',String(existing?.minutes??''),'number');m.min='0';m.max='10080';m.step='1';
+  submit=async()=>{const minutes=m.value===''?null:Number(m.value);if(minutes!==null&&(!Number.isInteger(minutes)||minutes<0||minutes>10080))throw Error('Invalid response minutes');await query(db.rpc('rj_call_submit',{c:c.id,a:a.value,m:minutes,t}));};
+ }
+ const save=button('Submit for officer review',f,async()=>{save.disabled=true;try{await submit();if(t){const url=new URL(location.href);url.searchParams.delete('call_checkin');history.replaceState(null,'',url);host.remove()}else{f.remove();if(host.closest('dialog.rj-incident-window'))rjCloseIncidentWindow();}if(page==='calls')await loadCalls();notice('Participation submitted for review')}finally{save.disabled=false}});
+ button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove());
+}
 async function offerCallQR(){const t=new URL(location.href).searchParams.get('call_checkin');if(!t||!profile)return;const c=await query(db.rpc('rj_call_lookup',{t}));if(!c){notice('Attendance QR expired or unavailable for your membership');return}document.getElementById('callOffer')?.remove();const host=el('section','',$('app'));host.id='callOffer';$('app').prepend(host);await callSubmission(c,host,t)}
 // Both admin and communications edit the same server-backed station notice.
 async function rj528gStationAnnouncement(d,host){
@@ -2119,6 +2202,7 @@ async function rj543TimingEditor(d,c,host,render,initialService){
  if(!metrics.length){el('p','Classify this incident as Fire or EMS before editing its times.',host);button('Return to incident',host,()=>rjOpenIncidentWindow('Incident record',d,c,h=>rjIncidentView(d,c,h,render)));return;}
  const service=metrics.length>1?maintenanceSelect(host,'Service',metrics.map(r=>[r.service,r.service==='ems'?'EMS':'Fire']),metrics.some(r=>r.service===initialService)?initialService:metrics[0].service):null;
  const panel=el('div','',host);let dirty=false;
+ button('Manage individual clear times',host,()=>{if(dirty&&!confirm('Discard unsaved incident-time changes?'))return;return rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render));});
  const draw=()=>{
   panel.replaceChildren();dirty=false;const r=metrics.find(x=>x.service===(service?.value||metrics[0].service));
   const local=v=>rj542Local(v,zone),day=local(r.dispatched_at||c.started_at).slice(0,10);
@@ -2155,6 +2239,8 @@ async function rj543TimingEditor(d,c,host,render,initialService){
    // over an unsaved shared default.
    const departure=saved?(oldDeparture===local(r.clear_at)?'':oldDeparture):local(log?.departed_at);
    const line=el('p','',block);
+   if(row?.rj548_apparatus_label&&!row?.rj547_manual_clear){line.textContent=row.rj548_apparatus_label+' · '+(row.minutes??'Unknown')+' min';el('small','Inherits apparatus times. Edit the unit in Manage attendance.',block);continue;}
+   if(row?.rj547_manual_clear){line.textContent='Individual clear saved · '+rj543Clock(row.scene_departed_at,zone,day)+' · '+(row.minutes??'Unknown')+' min';el('small','Edit this person in Manage attendance. Changing the incident all-clear will not overwrite this individual time.',block);continue;}
    if(!row){line.textContent='Responding/sign-on '+rj543Clock(log?.responding_at,zone,day)+' · On scene '+rj543Clock(log?.scene_at,zone,day)+(log?.departed_at?' · Clear '+rj543Clock(log.departed_at,zone,day):'')+' · '+(sub?'Pending approval':'Radio evidence');continue;}
    const details=el('details','',block);el('summary','Adjust individual arrival / clear (only if needed)',details);
    const a=personnelField(details,'Actual on scene',arrival,'datetime-local');a.step='1';
@@ -2222,7 +2308,7 @@ async function rjIncidentView(d,c,card,render){
   }
  }
  rj543RadioList(host,timing.radio||[],timing.timezone,rj542Local(c.started_at,timing.timezone).slice(0,10),(timing.metrics||[]).length>1);
- el('h3','Verified responders',host);for(const r of rows)el('p',(r.identity_at_record||roster.find(x=>x.user_id===r.user_id)?.display_name||'Former member')+' · '+r.assignment+' · '+(r.minutes??'Unknown')+' min'+rj544Basis(r),host);if(!rows.length)el('p','No verified responders yet.',host);
+ el('h3','Verified responders',host);for(const r of rows)el('p',(r.identity_at_record||roster.find(x=>x.user_id===r.user_id)?.display_name||'Former member')+' · '+(r.rj548_apparatus_label||r.assignment)+' · '+(r.minutes??'Unknown')+' min'+rj544Basis(r)+(r.rj547_manual_clear?' · Clear '+rj543Clock(r.scene_departed_at,timing.timezone,rj542Local(c.started_at,timing.timezone).slice(0,10)):''),host);if(!rows.length)el('p','No verified responders yet.',host);
  if(!c.cancelled)button('Manage / approve attendance',host,()=>rjOpenIncidentWindow('Manage attendance',d,c,h=>callAttendance(d,c,h,render)));
  if(!c.cancelled)button('Edit incident details',host,()=>rjOpenIncidentWindow('Edit incident',d,c,h=>callForm(d,c,h)));
  if(versions.length){const history=el('details','',host);el('summary','Historical incident notes (read-only)',history);for(const v of versions){el('p',v.author+' · '+new Date(v.created_at).toLocaleString(),history);const pre=el('pre',v.narrative||'',history);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';rjLawEnforcementView(history,v);}}

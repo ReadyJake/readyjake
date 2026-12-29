@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='540';
+const READYJAKE_UI_RELEASE='549';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -893,7 +893,7 @@ function rjMemberDirectory(parent,rows,key,openMember,withStatus=false){
  const accountFilter=el('select','',el('label','Account type',parent));for(const [v,l] of [['all','All members'],['managed','Department managed'],['registered','Registered']])el('option',l,accountFilter).value=v;accountFilter.value=state.account||'all';accountFilter.onchange=()=>{state.account=accountFilter.value;render()};const rankFilter=key.includes(':personnel:')?el('select','',el('label','Rank',parent)):null;if(rankFilter){el('option','All ranks',rankFilter).value='';for(const rank of [...new Set(rows.map(r=>r.rank_name).filter(Boolean))].sort())el('option',rank,rankFilter).value=rank;rankFilter.value=state.rank||'';}const results=el('div','',parent);function render(){results.replaceChildren();const visible=matches();if(!visible.length)el('p','No matching members.',results);for(const r of visible){const row=el('div','',results);row.className='line';const b=button(r.display_name||r.user_id,row,()=>{state.selected=r.user_id;draw();parent.scrollIntoView({block:'start'});});b.className='rj-member-link';if(key.includes(':personnel:')){row.classList.add('rj-roster-card');const avatar=el('span',(r.display_name||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),row);avatar.className='rj-roster-avatar';row.prepend(avatar);b.textContent=(r.display_name||r.user_id)+'  ›';}el('small',[r.rank_name,r.status,r.role,rj541RadioLabel(r),r.managed?'Department managed':'Registered'].filter(Boolean).join(' · '),row);}}search.oninput=()=>{state.search=search.value;render()};if(filter)filter.onchange=()=>{state.filter=filter.value;render()};if(rankFilter)rankFilter.onchange=()=>{state.rank=rankFilter.value;render()};render();}
  draw();
 }
-async function loadPersonnel(){const d=current,parent=clear('personnelBody');if(!d)return;const roster=await query(db.rpc('rj_personnel_roster',{d})),extra=await query(db.rpc('rj_extra_ranks',{d})),managed=await rj511ManagedMap(d);if(current!==d||page!=='personnel')return;const admin=members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');if(admin){const ranks=await query(db.from('ranks').select('*').eq('department_id',d).order('sort_order'));if(current!==d||page!=='personnel')return;rj511AddControl(parent,d,ranks);}for(const r of roster){r.managed=managed.get(r.user_id);r.rank_name=[r.rank_name,...extra.filter(x=>x.user_id===r.user_id).map(x=>x.rank_name)].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');}const directory=el('div','',parent);rjMemberDirectory(directory,roster,`personnel:${d}`,async(r,body)=>{if(admin&&r.managed)rj511EditControl(body,d,r,()=>loadPersonnel());else if(admin)rj539RegisteredContact(body,d,r);await rj531Panel(d,r.user_id,body,r.display_name||r.profiles?.display_name||'');if(r.user_id===user.id||['attendance','training','qualifications','equipment'].some(k=>can(d,k)))await rjQuickLook(d,r.user_id,body,r.display_name||r.profiles?.display_name||'');if(r.user_id===user.id&&!can(d,'qualifications'))await rj528yPanel(d,r.user_id,body);if(can(d,'qualifications')||can(d,'equipment')||members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))await memberDetails(d,r,body);else if(r.user_id===user.id||can(d,'training'))await rj528zPanel(d,r.user_id,body);});}
+async function loadPersonnel(){const d=current,parent=clear('personnelBody');if(!d)return;const roster=await query(db.rpc('rj_personnel_roster',{d})),extra=await query(db.rpc('rj_extra_ranks',{d})),managed=await rj511ManagedMap(d);if(current!==d||page!=='personnel')return;const admin=members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');if(admin){const ranks=await query(db.from('ranks').select('*').eq('department_id',d).order('sort_order'));if(current!==d||page!=='personnel')return;rj511AddControl(parent,d,ranks);}for(const r of roster){r.managed=managed.get(r.user_id);r.rank_name=[r.rank_name,...extra.filter(x=>x.user_id===r.user_id).map(x=>x.rank_name)].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');}if(admin||can(d,'events'))rj549NotificationPanel(parent,d,roster);const directory=el('div','',parent);rjMemberDirectory(directory,roster,`personnel:${d}`,async(r,body)=>{if(admin&&r.managed)rj511EditControl(body,d,r,()=>loadPersonnel());else if(admin)rj539RegisteredContact(body,d,r);await rj531Panel(d,r.user_id,body,r.display_name||r.profiles?.display_name||'');if(r.user_id===user.id||['attendance','training','qualifications','equipment'].some(k=>can(d,k)))await rjQuickLook(d,r.user_id,body,r.display_name||r.profiles?.display_name||'');if(r.user_id===user.id&&!can(d,'qualifications'))await rj528yPanel(d,r.user_id,body);if(can(d,'qualifications')||can(d,'equipment')||members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))await memberDetails(d,r,body);else if(r.user_id===user.id||can(d,'training'))await rj528zPanel(d,r.user_id,body);});}
 async function memberDetails(d,r,parent){
  await rj531Panel(d,r.user_id,parent,r.display_name||r.profiles?.display_name||'');
  if(can(d,'qualifications'))await rj528yPanel(d,r.user_id,parent);
@@ -932,8 +932,8 @@ async function generalEventForm(parent,d,host=null,initial=null){
  let roster=await officerRoster(d,'events');
  let peopleBox=el('div','',f),groupsBox=el('div','',f),people=[],groups=[];function check(host,label,value,arr){let l=el('label','',host),c=el('input','',l);c.type='checkbox';c.value=value;l.append(document.createTextNode(label));arr.push(c);return c;}
  for(let x of roster)check(peopleBox,x.display_name,x.user_id,people);let assignments=await query(db.rpc('rj_event_assignments',{d}));for(let x of [...new Set(assignments.map(x=>x.assignment))].sort())check(groupsBox,x,x,groups);if(!groups.length)el('p','No accessible duty assignments configured.',groupsBox);function audienceChange(){peopleBox.hidden=a.value!=='selected';groupsBox.hidden=a.value!=='assignments';}a.onchange=audienceChange;audienceChange();
- let r=check(f,'Enable RSVP','',[]),b=check(f,'Track attendance','',[]),q=check(f,'Enable QR check-in','',[]);r.checked=true;b.checked=['Work session','Department meeting'].includes(category.value);q.disabled=!b.checked;b.onchange=()=>{q.disabled=!b.checked;if(!b.checked)q.checked=false};let cap=personnelField(f,'Maximum participants (blank = unlimited)','','number');r.onchange=()=>{cap.disabled=!r.checked;if(!r.checked)cap.value=''};
- button('Save event',f,async()=>{let hours=Number(h.value),mins=Number(m.value),total=hours*60+mins;let k=category.value==='custom'?custom.value.trim():category.value;if(!k||!title.value.trim()||!dt.value||!Number.isInteger(hours)||!Number.isInteger(mins)||hours<0||mins<0||mins>59||total<1||total>1440)throw Error('Enter valid event details and duration');await query(db.rpc('rj_calendar_create',{d,k,t:title.value,dt:new Date(dt.value).toISOString(),m:total,l:loc.value,n:desc.value,a:a.value,people:a.value==='selected'?people.filter(x=>x.checked).map(x=>x.value):[],groups:a.value==='assignments'?groups.filter(x=>x.checked).map(x=>x.value):[],r:r.checked,b:b.checked,q:q.checked,cap:r.checked?parseCapacity(cap.value):null}));let date=new Date(dt.value);calendarDay=dayKey(date);calendarMonth=new Date(date.getFullYear(),date.getMonth(),1);scheduleOpen=false;scheduleType='';await loadTraining();});if(!host)button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove());
+ let r=check(f,'Enable RSVP','',[]),b=check(f,'Track attendance','',[]),q=check(f,'Enable QR check-in','',[]);r.checked=true;el('small','New future events notify invited members with Events phone notifications enabled. RSVP is available in Calendar.',f);b.checked=['Work session','Department meeting'].includes(category.value);q.disabled=!b.checked;b.onchange=()=>{q.disabled=!b.checked;if(!b.checked)q.checked=false};let cap=personnelField(f,'Maximum participants (blank = unlimited)','','number');r.onchange=()=>{cap.disabled=!r.checked;if(!r.checked)cap.value=''};
+ button('Save event',f,async()=>{let hours=Number(h.value),mins=Number(m.value),total=hours*60+mins;let k=category.value==='custom'?custom.value.trim():category.value;if(!k||!title.value.trim()||!dt.value||!Number.isInteger(hours)||!Number.isInteger(mins)||hours<0||mins<0||mins>59||total<1||total>1440)throw Error('Enter valid event details and duration');await query(db.rpc('rj_calendar_create',{d,k,t:title.value,dt:new Date(dt.value).toISOString(),m:total,l:loc.value,n:desc.value,a:a.value,people:a.value==='selected'?people.filter(x=>x.checked).map(x=>x.value):[],groups:a.value==='assignments'?groups.filter(x=>x.checked).map(x=>x.value):[],r:r.checked,b:b.checked,q:q.checked,cap:r.checked?parseCapacity(cap.value):null}));let date=new Date(dt.value);calendarDay=dayKey(date);calendarMonth=new Date(date.getFullYear(),date.getMonth(),1);scheduleOpen=false;scheduleType='';await loadTraining();notice('Event saved. Future events are queued for invited members with event notifications enabled.');});if(!host)button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove());
 }
 async function renderGeneralEvent(e,parent){let box=el('section','',parent);box.className='event-card';box.style.borderLeft='4px solid '+(eventColors[e.category]||'#ddd');let dept=depts.find(d=>d.id===e.department_id);el('small',e.category+' · '+(dept?.code||dept?.name||'Department')+(e.audience&&e.audience!=='all'?' · Restricted':''),box);el('h3',e.title+(e.cancelled?' · Cancelled':''),box);let start=new Date(e.starts_at),end=new Date(start.getTime()+e.minutes*60000);el('p',timeText(start)+'–'+timeText(end)+' · '+durationText(e.minutes),box);if(e.location)el('p',e.location,box);if(e.description)el('p',e.description,box).className='event-description';let admin=can(e.department_id,'events');
  if(e.legacy){if(can(e.department_id,'attendance'))button('Cancel event',box,async()=>{if(confirm('Cancel this session and notify members?')){await query(db.rpc('rj_cancel_session',{e:e.id}));await loadTraining();void refreshMessageBell();}});button('Open attendance records',box,async()=>{current=e.department_id;$('activeTop').value=current;$('active').value=current;page='attendance';view();await loadAttendance()});return;}
@@ -1746,21 +1746,73 @@ function pushPublicKey(){return String(window.READYJAKE_PUSH_PUBLIC_KEY||'').tri
 function pushKeyBytes(key){const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
 async function pushRegistration(){const r=await navigator.serviceWorker.getRegistration('./');if(!r?.active)throw Error('Phone notification service is not ready. Reopen ReadyJake and try again.');return r;}
 function pushCategoryValues(){return [...$('pushCategories').querySelectorAll('input:checked')].filter(x=>!x.closest('label').hidden).map(x=>x.value);}
+// RC549: persistent device-specific setup reminder and officer-only account readiness.
+function rj549NotificationPanel(parent,d,roster){
+ const panel=el('details','',parent);el('summary','Notification readiness',panel);
+ const body=el('div','',panel),actor=user?.id;
+ async function load(){
+  body.replaceChildren();el('p','Checking notification registrations…',body);
+  try{
+   const data=await query(db.rpc('rj549_notification_readiness',{d}));
+   if(!body.isConnected||current!==d||user?.id!==actor||!can(d,'events'))return;
+   body.replaceChildren();
+   const byId=new Map(roster.map(r=>[r.user_id,r]));
+   const rows=(data||[]).map(x=>({...x,member:byId.get(x.user_id),state:Number(x.active_devices)===0?'none':Number(x.event_devices)===0?'off':x.event_delivery_issue?'issue':'ready'}));
+   const ready=rows.filter(x=>x.state==='ready').length;
+   el('strong',ready+' / '+rows.length+' active members registered for events with no known delivery issue',body);
+   el('p','Based on server registrations, not a guarantee of phone delivery. Focus mode, device settings and stale subscriptions can still prevent alerts.',body).className='muted';
+   const labels={none:'No active notification registration',off:'Events notifications off',issue:'Registered · delivery issue',ready:'Events notifications registered'};
+   const colors={none:'#ff9999',off:'#e4b56c',issue:'#e4b56c',ready:'#72d99a'};
+   const order={none:0,off:1,issue:2,ready:3};
+   rows.sort((a,b)=>order[a.state]-order[b.state]||String(a.member?.display_name||'').localeCompare(String(b.member?.display_name||'')));
+   for(const x of rows){
+    const row=el('div','',body);row.className='line';
+    el('strong',x.member?.display_name||'Active member',row);
+    el('p',labels[x.state]+(x.member?.managed?' · Department managed':''),row).style.color=colors[x.state];
+    if(Number(x.active_devices)>0)el('small',x.event_devices+' of '+x.active_devices+' registered devices accept event alerts'+(x.last_accepted_at?' · Last push service acceptance '+new Date(x.last_accepted_at).toLocaleString():''),row);
+   }
+   if(!rows.length)el('p','No active members.',body);
+  }catch(e){if(body.isConnected){body.replaceChildren();el('p','Notification readiness unavailable. Apply RC549 SQL or check officer access.',body);}}
+ }
+ button('Refresh notification readiness',panel,load).className='secondary';
+ panel.addEventListener('toggle',()=>{if(panel.open)void load();});
+}
+function rj549PushBanner(message){
+ const banner=$('rj549PushBanner');if(!banner)return;
+ $('rj549PushMessage').textContent=message||'';
+ banner.hidden=!message;
+}
+function rj549OpenPushSettings(){
+ page='profile';view();const target=$('pushSettings');rjRevealSection(target);target.scrollIntoView({block:'start'});
+}
+let rj549PushCheck=0;
 async function updatePushUI(){
- const box=$('pushStatus');if(!box||!user||location.hash.startsWith('#station='))return;
+ const box=$('pushStatus');if(!box||!user||rj520Leaving||location.hash.startsWith('#station='))return;
+ const actor=user.id,seq=++rj549PushCheck;
+ const valid=()=>!rj520Leaving&&user?.id===actor&&seq===rj549PushCheck;
+ const tell=(msg,remind=true)=>{if(valid()){box.textContent=msg;rj549PushBanner(remind?msg:'');}};
  for(const input of $('pushCategories').querySelectorAll('[data-approval]')){const allowed=input.dataset.approval==='founder'?founder:members.some(m=>m.status==='active'&&m.role==='admin');input.closest('label').hidden=!allowed;}
  $('pushTest').disabled=true;
- if(!pushSupported()){box.textContent='Web Push is unavailable here. On iPhone, install ReadyJake on the Home Screen and launch it from its icon.';$('pushEnable').disabled=true;return;}
+ if(!pushSupported()){tell('Phone notifications are unavailable in this browser. On iPhone, add ReadyJake to the Home Screen and open it from its icon.');$('pushEnable').disabled=true;return;}
  $('pushEnable').disabled=!/^[A-Za-z0-9_-]{87}$/.test(pushPublicKey());
- if($('pushEnable').disabled){box.textContent='Phone push delivery is awaiting server setup.';return;}
- try{const r=await pushRegistration(),sub=await r.pushManager.getSubscription();if(!sub){box.textContent=Notification.permission==='denied'?'Notifications blocked in device settings.':'Notifications are off on this device.';return;}
- const [status]=await query(db.rpc('rj_push_status',{e:sub.endpoint}));
- if(!status?.enabled){box.textContent='This device is not registered to your current account. Enable notifications to register it.';return;}
- for(const input of $('pushCategories').querySelectorAll('input'))input.checked=status.categories.includes(input.value);
- $('pushTest').disabled=false;
- box.textContent='Notifications enabled on this device.'+(status.last_result?' · '+status.last_result:'')+(status.last_delivery_at?' · Last accepted '+new Date(status.last_delivery_at).toLocaleString():'');
- }catch(e){box.textContent=e.message||String(e);}
+ if($('pushEnable').disabled){tell('Phone push delivery is awaiting server setup.');return;}
+ try{
+  const r=await pushRegistration(),sub=await r.pushManager.getSubscription();if(!valid())return;
+  if(Notification.permission==='denied'){
+   // If the browser still exposes a revoked subscription, remove the stale server registration.
+   if(sub)try{await query(db.rpc('rj_push_disable',{e:sub.endpoint}));}catch{}
+   tell('Notifications blocked in device settings. Allow ReadyJake notifications in your phone settings.');return;
+  }
+  if(!sub||Notification.permission!=='granted'){tell('Notifications are off on this device. Enable them to receive ReadyJake meeting, training and message alerts.');return;}
+  const [status]=await query(db.rpc('rj_push_status',{e:sub.endpoint}));if(!valid())return;
+  if(!status?.enabled){tell('This device is not registered to your current account. Enable notifications to register it.');return;}
+  for(const input of $('pushCategories').querySelectorAll('input'))input.checked=status.categories.includes(input.value);
+  $('pushTest').disabled=false;
+  if(!status.categories.includes('events')){tell('Calendar notifications are off on this device. Enable New department calendar events and save.');return;}
+  tell('Notifications enabled on this device.'+(status.last_result?' · '+status.last_result:'')+(status.last_delivery_at?' · Last accepted '+new Date(status.last_delivery_at).toLocaleString():''),false);
+ }catch(e){tell('Notification status could not be checked. Open notification settings to retry.');}
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user&&!rj520Leaving)void updatePushUI();});
 async function removePushDevice(){
  if(!pushSupported())return;
  const r=await navigator.serviceWorker.getRegistration('./'),sub=await r?.pushManager.getSubscription();if(!sub)return;
@@ -1771,6 +1823,7 @@ async function removePushDevice(){
 }
 async function disablePushBeforeSignOut(){try{await removePushDevice();}catch(e){console.warn('ReadyJake notification unregister was incomplete');}}
 if(!location.hash.startsWith('#station=')){
+ $('rj549PushSettings').onclick=rj549OpenPushSettings;
  $('pushEnable').onclick=async()=>{
   const status=$('pushStatus'), btn=$('pushEnable');if(!user)return;btn.disabled=true;
   try{
@@ -1783,7 +1836,7 @@ if(!location.hash.startsWith('#station=')){
    if(sub){const [own]=await query(db.rpc('rj_push_status',{e:sub.endpoint}));if(!own){await sub.unsubscribe();sub=null;}}
    sub=sub||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
    const j=sub.toJSON();await query(db.rpc('rj_push_register',{e:j.endpoint,p:j.keys.p256dh,a:j.keys.auth,c:pushCategoryValues()}));await updatePushUI();
-  }catch(e){status.textContent=e.message||String(e);}finally{btn.disabled=false;}
+  }catch(e){status.textContent=e.message||String(e);if('Notification' in window&&Notification.permission==='denied')rj549PushBanner('Notifications blocked in device settings. Allow ReadyJake notifications in your phone settings.');}finally{btn.disabled=false;}
  };
  $('pushTest').onclick=async()=>{const btn=$('pushTest');btn.disabled=true;try{const r=await pushRegistration(),sub=await r.pushManager.getSubscription();if(!sub)throw Error('Enable notifications first.');await query(db.rpc('rj_push_test',{e:sub.endpoint}));$('pushStatus').textContent='Test queued. A scheduled delivery Worker must be active. Check your phone, then reopen settings to view delivery status.';}catch(e){$('pushStatus').textContent=e.message||String(e);}finally{btn.disabled=false;}};
  $('pushDisable').onclick=async()=>{try{await removePushDevice();await updatePushUI();}catch(e){$('pushStatus').textContent=e.message||String(e);}};

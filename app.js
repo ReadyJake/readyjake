@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='562';
+const READYJAKE_UI_RELEASE='563';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -2194,6 +2194,90 @@ function rj553RolePanel(parent,d,u){
  }
  box.addEventListener('toggle',()=>{if(box.open)void load();else{seq++;out.replaceChildren();}});
 }
+// RC563 — observed weekly staffing patterns, never estimated availability.
+const rj563Days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const rj563Hours=[0,4,8,12,16,20];
+const rj563Bands=['12–4 AM','4–8 AM','8 AM–12 PM','12–4 PM','4–8 PM','8 PM–12 AM'];
+const rj563Short=['12–4a','4–8a','8a–12p','12–4p','4–8p','8p–12a'];
+function rj563HeatData(intel){
+ const history=new Map((intel.history?.bins||[]).map(x=>[Number(x.day)+':'+Number(x.hour),x]));
+ const demand=new Map((intel.demand||[]).map(x=>[Number(x.day)+':'+Number(x.hour),x]));
+ const target=Number(intel.targets?.find(x=>x.kind==='general')?.personnel);
+ const hasTarget=Number.isInteger(target)&&target>0;
+ const callsKnown=Number(intel.turnout?.logged)>0||[...demand.values()].some(x=>Number(x.calls)>0);
+ const finite=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
+ const cells=[];
+ for(let day=1;day<=7;day++)for(const hour of rj563Hours){
+  const key=day+':'+hour,h=history.get(key),c=demand.get(key),n=finite(h?.n)||0;
+  cells.push({day,hour,n,initial:n>0?finite(h?.initial):null,unknown:n>0?finite(h?.unknown):null,drivers:n>0?finite(h?.drivers):null,
+   calls:callsKnown?(finite(c?.calls)??0):null,noResponse:callsKnown?(finite(c?.no_response)??0):null,
+   fire:callsKnown?(finite(c?.fire)??0):null,ems:callsKnown?(finite(c?.ems)??0):null,
+   turnoutN:finite(c?.turnout_n)||0,turnout:finite(c?.avg_turnout)});
+ }
+ return {cells,target:hasTarget?target:null,callsKnown,maxCalls:Math.max(0,...cells.map(x=>x.calls??0)),maxUnknown:Math.max(0,...cells.map(x=>x.unknown??0))};
+}
+function rj563HeatCell(c,mode,model){
+ const v=mode==='staffing'?c.initial:mode==='unknown'?c.unknown:c.calls;
+ if(v===null)return {text:'—',tone:'missing',limited:false};
+ let tone='neutral';
+ if(mode==='staffing'){
+  if(model.target!==null)tone=v>=model.target?'good':v===0||v*2<model.target?'critical':'low';
+ }else{
+  const max=mode==='calls'?model.maxCalls:model.maxUnknown;
+  tone=v===0?'zero':v/max<=1/3?'level1':v/max<=2/3?'level2':'level3';
+ }
+ return {text:mode==='calls'?String(v):v.toFixed(1),tone,limited:mode!=='calls'&&c.n<32};
+}
+function rj563Heatmap(host,intel){
+ const panel=el('section','',host);panel.className='rj563-heatmap';
+ el('h3','Weekly availability & demand heat map',panel);
+ const model=rj563HeatData(intel);
+ const picker=el('select','',el('label','Heat map metric',panel));picker.setAttribute('aria-label','Heat map metric');
+ for(const [value,label] of [['staffing','Average initial responders'],['calls','Recorded incident demand'],['unknown','Average unknown availability']])el('option',label,picker).value=value;
+ const summary=el('p','',panel);summary.className='muted';
+ const legend=el('div','',panel);legend.className='rj563-legend';
+ const viewport=el('div','',panel);viewport.className='rj563-heat-viewport';
+ const detail=el('div','',panel);detail.className='rj563-heat-detail';detail.setAttribute('aria-live','polite');
+ let selected=null;
+ const format=v=>v===null?'Not recorded':v.toFixed(1);
+ function showDetail(c){
+  detail.replaceChildren();
+  el('strong',rj563Days[c.day-1]+' · '+rj563Bands[rj563Hours.indexOf(c.hour)],detail);
+  el('small',c.n?format(c.initial)+' average initial · '+format(c.unknown)+' average unknown · '+format(c.drivers)+' average qualified drivers ('+c.n+' availability readings)':'No availability observations for this time band.',detail);
+  if(model.target!==null&&c.initial!==null)el('small','Current target '+model.target+' · '+(c.initial>=model.target?'average meets target':'average below target'),detail);
+  if(c.calls!==null)el('small',c.calls+' recorded calls · '+c.fire+' fire · '+c.ems+' EMS (joint calls can appear in both service counts) · '+c.noResponse+' confirmed no-response',detail);
+  else el('small','Recorded incident demand not available.',detail);
+  if(c.turnoutN&&c.turnout!==null)el('small',c.turnout.toFixed(1)+' average recorded scene turnout across '+c.turnoutN+' calls',detail);
+ }
+ function paint(){
+  const mode=picker.value||'staffing';panel.dataset.metric=mode;
+  summary.textContent=mode==='calls'?'Recorded calls in the past 365 days, by local weekday and four-hour band. No recorded calls does not mean no risk.':
+   (mode==='staffing'?'Average declared initial-response availability':'Average members with no current availability report')+' from up to 90 days of 15-minute observations. Striped cells have fewer than 32 readings; early patterns are provisional.';
+  if(mode==='staffing'&&model.target===null)summary.textContent+=' Set a general staffing target to enable red/yellow/green comparisons.';
+  legend.replaceChildren();
+  const keys=mode==='staffing'?(model.target!==null?[['good','At/above target'],['low','Below target'],['critical','Below half / zero']]:[['neutral','Target not set']]):
+   [['zero','Zero recorded'],['level1','Lower'],['level2','Medium'],['level3','Higher']];
+  keys.push(['missing','No data']);if(mode!=='calls')keys.push(['limited','Limited readings']);
+  for(const [tone,label] of keys){const key=el('span','',legend);key.className='rj563-key';const swatch=el('i','',key);swatch.dataset.tone=tone;swatch.setAttribute('aria-hidden','true');el('span',label,key);}
+  viewport.replaceChildren();
+  const table=el('table','',viewport);table.className='rj563-heat-table';table.setAttribute('aria-label','Weekly '+picker.options[picker.selectedIndex].textContent+' heat map, '+intel.zone);
+  const head=el('thead','',table),tr=el('tr','',head);const dayHead=el('th','Day',tr);dayHead.scope='col';
+  for(let i=0;i<6;i++){const th=el('th',rj563Short[i],tr);th.scope='col';th.title=rj563Bands[i];}
+  const tbody=el('tbody','',table);
+  for(let day=1;day<=7;day++){
+   const row=el('tr','',tbody),name=el('th',rj563Days[day-1].slice(0,3),row);name.scope='row';
+   for(const c of model.cells.filter(x=>x.day===day)){
+    const td=el('td','',row),v=rj563HeatCell(c,mode,model);
+    const b=button(v.text,td,()=>{selected=c;for(const x of table.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));showDetail(c);});
+    b.className='rj563-cell';b.dataset.tone=v.tone;b.dataset.limited=String(v.limited);b.setAttribute('aria-pressed',String(selected===c));
+    b.setAttribute('aria-label',rj563Days[day-1]+' '+rj563Bands[rj563Hours.indexOf(c.hour)]+': '+(v.text==='—'?'no data':v.text)+(v.limited?', limited observations':''));
+   }
+  }
+  if(selected)showDetail(selected);else{detail.replaceChildren();el('small','Select a cell to compare staffing, unknown availability and incident demand for that time band.',detail);}
+ }
+ const bounds=el('small','Local time: '+intel.zone+(intel.history?.first?' · Availability records since '+rj553Time(intel.history.first,intel.zone):' · No availability samples yet'),panel);bounds.className='rj563-coverage-note';
+ picker.onchange=paint;paint();
+}
 function rj553RenderIntel(host,snapshot,intel,d){
  const now=Date.parse(snapshot.as_of),available=rj553Available(snapshot,intel,now),counts=rj552Counts(rj552Index(snapshot),snapshot.roster,now);
  const score=rj553Score(snapshot,intel),banner=el('section','',host);el('h3','Documented readiness index',banner);
@@ -2221,6 +2305,7 @@ function rj553RenderIntel(host,snapshot,intel,d){
   if(gaps.length)el('p','Unfilled confirmed positions: '+gaps.join(', '),line).className='rj553-risk';
   if(first!==null)el('small','Coverage watch: potential shortfall beginning '+rj553Time(first,intel.zone),line).className='rj553-risk';
  }
+ rj563Heatmap(host,intel);
  const forecast=el('section','',host);el('h3','Historical demand vs upcoming coverage',forecast);
  const map=new Map((intel.demand||[]).map(x=>[x.day+':'+x.hour,x]));const hm=new Map((intel.history?.bins||[]).map(x=>[x.day+':'+x.hour,x]));
  const goal=intel.targets.find(x=>x.kind==='general');

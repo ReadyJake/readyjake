@@ -1,0 +1,9 @@
+ReadyJake RC563 — Weekly availability and incident demand heat map
+Deploy index.html, app.js and the included cache-busted app-rc563-*.js. sw.js is unchanged from RC562 and included for the existing availability reminder notifications. No new SQL required; RC553a must be installed for staffing history, and RC562 is required for the existing reminders.
+
+Open Response Availability > Readiness Intelligence (or via the Incident Analytics officer menu). The new weekly heat map has 42 cells (Monday–Sunday, six four-hour local time bands), with selectable metrics:
+1. Average confirmed initial responders from up to 90 days of existing 15-minute availability observations. Colors compare averages to the currently configured general staffing target. These colors are planning indicators, not actual incident readiness. If a target is not configured, cells remain neutral.
+2. Recorded call demand in the prior 365 days. Color intensity is relative to the largest recorded call count in the map.
+3. Average number of unknown availability reports from the same 90-day observations. Relative intensity is for comparison, not a determination that members were unavailable.
+Gray dashes mean no data. Stripes flag fewer than 32 readings in a time band; the threshold is a simple visual caution, not statistical validation. Clicking a cell shows sample count, average staffing, qualified drivers, unknown reports, historic calls, no-response count and recorded turnout where available. Historical availability begins when RC553a sampling was installed; no historical availability is fabricated. No new collection or station/home dashboard changes.
+Validation: JavaScript syntax, 42-cell grouping, thresholds, limited observations, no-target and no-data behavior passed locally. Live Supabase and phone layout not tested.

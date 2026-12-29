@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='554';
+const READYJAKE_UI_RELEASE='557';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -2276,17 +2276,40 @@ function rj552Quick(host,scope){
 function rj552Metrics(host,c,total){
  host.replaceChildren();
  const grid=el('div','',host);grid.className='rj552-metrics';
- for(const [k,label] of [['initial','Initial response'],['delayed','Delayed'],['standby','Standby / backup'],['unavailable','Unavailable'],['unknown','Unknown']]){
-  const x=el('div','',grid);x.dataset.state=k;el('strong',String(c[k]),x);el('small',label,x);
+ const compact=host.hasAttribute('data-rj556-compact');
+ for(const [k,label,short] of [['initial','Initial response','Initial'],['delayed','Delayed','Delayed'],['standby','Standby / backup','Standby'],['unavailable','Unavailable','Unavailable'],['unknown','Unknown','Unknown']]){
+  const x=el('div','',grid);x.dataset.state=k;el('strong',c?String(c[k]):'—',x);el('small',compact?short:label,x);
  }
- el('small',total+' active members · Initial response: '+c.available+' available, '+c.home+' home, '+c.work+' work.',host);
+ if(!compact&&c)el('small',total+' active members · Initial response: '+c.available+' available, '+c.home+' home, '+c.work+' work.',host);
 }
 function rj552SetError(root,msg){
  rj554Unknown(root,msg.startsWith('Checking')?'Checking staffing…':'Staffing status unavailable');
  for(const n of root.querySelectorAll('[data-rj552-sync]'))n.textContent=msg;
  for(const n of root.querySelectorAll('[data-rj552-own]'))n.textContent='Status unavailable — refresh before relying on this view.';
- for(const n of root.querySelectorAll('[data-rj552-metrics],[data-rj552-roster],[data-rj552-forecast],[data-rj552-plans]'))n.replaceChildren();
+ for(const n of root.querySelectorAll('[data-rj552-metrics]'))rj552Metrics(n,null,0);
+ for(const n of root.querySelectorAll('[data-rj552-roster]')){n.replaceChildren();el('p',msg,n).className='muted';}
+ for(const n of root.querySelectorAll('[data-rj552-forecast],[data-rj552-plans]'))n.replaceChildren();
  for(const b of root.querySelectorAll('[data-rj552-status]'))b.setAttribute('aria-pressed','false');
+}
+// RC557: grouped, always-visible department roster; never infer availability.
+function rj557RosterGroups(roster,index,t){
+ const order=['available','home','work','delayed','standby','unavailable','unknown'];
+ const buckets=new Map(order.map(k=>[k,[]]));
+ for(const m of roster){const state=rj552Effective(index,m.user_id,t);(buckets.get(state.status)||buckets.get('unknown')).push({...m,state});}
+ return order.map(k=>({status:k,members:buckets.get(k).sort((a,b)=>String(a.name||'Member').localeCompare(String(b.name||'Member')))})).filter(g=>g.members.length);
+}
+function rj557RenderRoster(list,roster,index,t,actor){
+ list.replaceChildren();
+ const groups=rj557RosterGroups(roster,index,t);
+ for(const g of groups){
+  const row=el('div','',list);row.className='rj557-roster-group';row.dataset.state=g.status;
+  const label=el('strong',rj552Labels[g.status]+' ('+g.members.length+')',row);label.className='rj557-group-label';
+  const names=el('div','',row);names.className='rj557-member-names';
+  for(const m of g.members){const name=el('span',(m.name||'Member')+(m.user_id===actor?' (you)':'')+(m.state.source==='Planned'?' · planned':''),names);
+   if(m.state.ends_at)name.title='Until '+rj552Time(m.state.ends_at);
+  }
+ }
+ if(!groups.length)el('p','No active members.',list).className='muted';
 }
 function rj552Paint(data){
  const t=Date.parse(data.as_of),index=rj552Index(data),roster=data.roster||[],counts=rj552Counts(index,roster,t),own=rj552Effective(index,user.id,t);
@@ -2298,7 +2321,8 @@ function rj552Paint(data){
   for(const b of root.querySelectorAll('[data-rj552-status]'))b.setAttribute('aria-pressed',String(b.dataset.rj552Status===own.status));
   for(const n of root.querySelectorAll('[data-rj552-metrics]'))rj552Metrics(n,counts,roster.length);
   const list=root.querySelector('[data-rj552-roster]');
-  if(list){
+  if(list&&list.hasAttribute('data-rj557-grouped'))rj557RenderRoster(list,roster,index,t,user.id);
+  else if(list){
    list.replaceChildren();
    const order=['available','home','work','delayed','standby','unavailable','unknown'];
    const rows=roster.map(m=>({...m,state:rj552Effective(index,m.user_id,t)})).sort((a,b)=>order.indexOf(a.state.status)-order.indexOf(b.state.status)||a.name.localeCompare(b.name));
@@ -2347,8 +2371,7 @@ async function rj552Fetch(force=false){
   catch(e){
    // During a staggered UI/SQL rollout, keep the established availability
    // screen usable, but never show a green or red state using guessed targets.
-   if(!/rj554_snapshot|PGRST202/i.test(String(e.message||e)))throw e;
-   data=await query(db.rpc('rj552_snapshot',{d}));
+   data={...await query(db.rpc('rj552_snapshot',{d})),general_target_unavailable:true};
   }
   if(seq!==rj552Request||!rj552InScope(key))return;
   rj552Data={key,data,received_at:Date.now()};rj552Paint(data);
@@ -2375,7 +2398,7 @@ function rj554Staffing(count,target){
 }
 function rj554Indicator(root,counts,data){
  const b=root.querySelector('[data-rj554-launch]');if(!b)return;
- const status=rj554Staffing(counts.initial,data.general_target);
+ const status=data.general_target_unavailable?{state:'unknown',label:counts.initial+' confirmed · target unavailable'}:rj554Staffing(counts.initial,data.general_target);
  b.dataset.staffing=status.state;
  const line=b.querySelector('[data-rj554-label]');if(line.textContent!==status.label)line.textContent=status.label;
 }
@@ -2386,22 +2409,33 @@ function rj554Unknown(root,msg='Checking staffing…'){
 function rj552BuildHome(root,scope){
  root.replaceChildren();root.dataset.scope=scope;
  const b=button('',root,rj552Open);b.className='rj554-readiness';b.dataset.rj554Launch='1';b.dataset.staffing='unknown';
- const left=el('span','',b);left.className='rj554-readiness-label';el('strong','Readiness',left);
+ const left=el('span','',b);left.className='rj554-readiness-label';el('strong','Availability',left);
  const sub=el('small','Checking staffing…',left);sub.dataset.rj554Label='1';sub.setAttribute('aria-live','polite');
  const arrow=el('span','›',b);arrow.className='rj554-arrow';arrow.setAttribute('aria-hidden','true');
+ const strip=el('div','',root);strip.className='rj556-staffing-strip';
+ const heading=el('h3','Department staffing',strip);heading.className='rj556-staffing-title';
+ const metrics=el('div','',strip);metrics.dataset.rj552Metrics='1';metrics.dataset.rj556Compact='1';rj552Metrics(metrics,null,0);
+ const headingRow=el('div','',strip);headingRow.className='rj557-roster-heading';
+ el('h3','Member availability',headingRow);const sync=el('small','Checking staffing…',headingRow);sync.dataset.rj552Sync='1';
+ const roster=el('div','',strip);roster.className='rj557-roster';roster.dataset.rj552Roster='1';roster.dataset.rj557Grouped='1';
+ el('p','Checking member availability…',roster).className='muted';
+ el('small','Declared availability only · not incident acknowledgments.',strip).className='rj557-roster-note';
+
+
 }
 function rj552BuildPage(root,scope){
  root.replaceChildren();root.dataset.scope=scope;
  const toolbar=el('div','',root);toolbar.className='rj552-toolbar';
  button('‹ Dashboard',toolbar,()=>{page='home';view();window.scrollTo(0,0);}).className='secondary';
  button('Refresh now',toolbar,()=>rj552Fetch(true)).className='secondary';
- el('h2','Availability & readiness forecast',root);if(rj553Allowed(current))button('Readiness intelligence ›',root,()=>rj553Open(current));el('p',depts.find(d=>d.id===current)?.name||'Department',root);
+ el('h2','Availability & staffing forecast',root);if(rj553Allowed(current))button('Readiness intelligence ›',root,()=>rj553Open(current));el('p',depts.find(d=>d.id===current)?.name||'Department',root);
  const sync=el('small','Loading department availability…',root);sync.dataset.rj552Sync='1';
  el('p','Self-reported staffing, not a dispatch assignment or a guarantee of response. Unknown means no valid report. Standby is for additional calls, not the initial response.',root).className='muted';
  el('small','Dashboard colors use the general staffing target: green at target, yellow below target, red below half the target (or zero confirmed), gray if not configured or current data is unavailable.',root);
+ const staff=el('section','',root);staff.className='rj556-staffing-page';el('h3','Department staffing',staff);
+ const metrics=el('div','',staff);metrics.dataset.rj552Metrics='1';rj552Metrics(metrics,null,0);
  const quick=el('details','',root);quick.open=true;el('summary','Update my availability',quick);rj552Quick(quick,scope);
- const metrics=el('div','',root);metrics.dataset.rj552Metrics='1';
- const roster=el('details','',root);roster.open=true;el('summary','Live member availability',roster);const list=el('div','',roster);list.dataset.rj552Roster='1';
+ const roster=el('section','',root);roster.className='rj556-staffing-page';el('h3','Live member availability',roster);const list=el('div','',roster);list.dataset.rj552Roster='1';el('p','Checking staffing…',list).className='muted';
  const forecast=el('section','',root);el('h3','Coverage forecast',forecast);
  el('p','Based only on current status until it expires and planned windows. A manual status takes priority until cleared or expired. Times shown in this device’s local time.',forecast).className='muted';
  const select=el('select','',el('label','Forecast range',forecast));select.dataset.rj552Horizon='1';for(const [h,l] of [[24,'Next 24 hours'],[72,'Next 3 days'],[168,'Next 7 days']])el('option',l,select).value=String(h);
@@ -2431,8 +2465,11 @@ setInterval(()=>{if(!document.hidden&&['home','availability'].includes(page))voi
 // If a request stalls or the network drops, a previous green count cannot
 // remain on screen as though it were live.
 function rj554CheckFreshness(){
- const root=$('rj552Home');if(!root||root.hidden||page!=='home')return;
- if(rj552Data?.key===rj552Key()&&Date.now()-rj552Data.received_at>=30000)rj554Unknown(root,'Staffing data out of date');
+ if(!['home','availability'].includes(page))return;
+ if(rj552Data?.key===rj552Key()&&Date.now()-rj552Data.received_at>=30000){
+  rj552Data=null;
+  for(const root of [$('rj552Home'),$('rj552Page')])if(root&&!root.hidden){rj552SetError(root,'Staffing data out of date — refresh to retry.');rj554Unknown(root,'Staffing data out of date');}
+ }
 }
 setInterval(rj554CheckFreshness,5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&['home','availability'].includes(page)){rj554CheckFreshness();void rj552Fetch(true);}});

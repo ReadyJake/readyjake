@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='567';
+const READYJAKE_UI_RELEASE='569';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -1281,8 +1281,13 @@ async function loadInventory(){
  const valid=()=>d===current&&actor===user?.id&&page==='inventory'&&ticket===rj567Ticket&&selected===inventorySection&&mode===rj567Mode&&unit===rj567Unit;
  if(mode==='departments'){
   el('h2','Equipment inventory',parent);
+  const checks=button('Perform Inventory Checks',parent,()=>rj567Go('checks'));checks.className='rj569-start-checks';
   rj567Grid(parent,inventorySections.map(([key,label])=>({key,label})),key=>rj567Go('menu',null,key));
   button('Communications & Electronics',parent,openElectronics);return;
+ }
+ if(mode==='checks'){
+  const b=button(unit?'‹ Back to apparatus':'‹ Equipment inventory',parent,()=>unit?rj567Go('checks'):rj567Go('departments',null,'all'));b.className='rj-section-back';
+  await rj569Checks(d,parent,unit,valid);return;
  }
  const sectionLabel=inventorySections.find(x=>x[0]===selected)?.[1]||'All inventory';
  parent.dataset.serviceAccent=selected;
@@ -1339,6 +1344,131 @@ async function loadInventory(){
  }
  apparatusFilter.onchange=search.oninput=()=>render();drawTypes();render();scanAssetButton.disabled=false;
 }
+// RC569 — independent, mobile-first inventory check workflow.
+function rj569Status(x){
+ const h=x.latest;
+ if(!h)return {label:'Not checked',tone:'unknown'};
+ if((h.apparatus_id||null)!==(x.apparatus_id||null))return {label:'Check previous assignment',tone:'unknown'};
+ if(!h.present)return {label:'NOT PRESENT',tone:'alert'};
+ const c=h.condition||'Unknown';
+ return {label:c+(h.review_needed?' · Review needed':''),tone:c==='Serviceable'&&!h.review_needed?'good':c==='Unknown'?'unknown':'alert'};
+}
+function rj569Date(value){return new Date(value).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});}
+function rj569Location(x){return [x.apparatus_label,x.location].filter(Boolean).join(' · ')||'No location recorded';}
+async function rj569Checks(d,parent,unit,valid){
+ el('h2','Perform inventory checks',parent);
+ const info=el('p','Loading equipment for checks…',parent);info.setAttribute('role','status');
+ let data;
+ try{data=await query(db.rpc('rj569_checks_list',{d}));}
+ catch(e){if(valid()){info.textContent='Unable to load inventory checks: '+(e.message||e);button('Retry',parent,loadInventory);}return;}
+ if(!valid())return;info.remove();
+ const rows=data.assets||[], roster=data.apparatus||[];
+ if(!unit){
+  el('p','Select an apparatus or station inventory to check individual equipment.',parent).className='muted';
+  const choices=rj567RosterChoices(roster,rows,x=>x.apparatus_id,x=>x.apparatus_label);
+  choices.push({key:'station',label:'Station / unassigned equipment',count:rows.filter(x=>!x.apparatus_id).length});
+  rj567Grid(parent,choices,k=>rj567Go('checks',k));return;
+ }
+ const unitRows=rows.filter(x=>unit==='station'?!x.apparatus_id:x.apparatus_id===unit);
+ const label=unit==='station'?'Station / unassigned equipment':rj567RosterChoices(roster,rows,x=>x.apparatus_id,x=>x.apparatus_label).find(x=>x.key===unit)?.label||'Assigned apparatus';
+ el('h3',label,parent);
+ const days=r=>r.latest&&dayKey(new Date(r.latest.checked_at))===dayKey(new Date())&&(r.latest.apparatus_id||null)===(r.apparatus_id||null);
+ const checked=unitRows.filter(days).length,missing=unitRows.filter(x=>x.latest&&!x.latest.present&&(x.latest.apparatus_id||null)===(x.apparatus_id||null)).length;
+ el('p',checked+' of '+unitRows.length+' checked today'+(missing?' · '+missing+' last reported missing':''),parent).className='rj569-progress';
+ el('p','Tap an item to record its presence, condition and location. Each save records your name and the server date and time.',parent).className='muted';
+ if(!data.can_update_master)el('p','Your observations are saved immediately. Changes to the master asset require an equipment administrator; discrepancies are marked for review.',parent).className='muted';
+ button('Refresh checks',parent,loadInventory).classList.add('secondary');
+ const search=personnelField(parent,'Find equipment');search.type='search';
+ const list=el('div','',parent);
+ function render(){
+  if(!valid())return;
+  const term=search.value.trim().toLowerCase();
+  const found=unitRows.filter(x=>[x.item,x.asset_number,x.location,x.category].filter(Boolean).join(' ').toLowerCase().includes(term));
+  list.replaceChildren();
+  const grid=el('div','',list);grid.className='rj566-asset-grid';
+  const detail=el('div','',list);detail.hidden=true;detail.className='rj566-asset-detail';
+  for(const x of found){
+   const b=button('',grid,()=>open(x,b));b.className='rj566-asset-button';
+   const status=rj569Status(x);b.dataset.tone=status.tone;
+   el('strong',x.item||'Unnamed equipment',b);
+   if(x.asset_number)el('small','Asset '+x.asset_number,b);
+   if(x.location)el('small',x.location,b);
+   el('span',status.label,b).className='rj566-condition';
+   if(x.latest)el('small',rj569Date(x.latest.checked_at),b);
+  }
+  if(!found.length)el('p','No individual equipment to check here.',grid);
+  function open(x,b){
+   if(!valid())return;
+   grid.hidden=true;search.parentElement.hidden=true;detail.hidden=false;detail.replaceChildren();
+   const back=button('‹ Back to equipment checks',detail,()=>{detail.hidden=true;grid.hidden=false;search.parentElement.hidden=false;detail.replaceChildren();b.focus?.();});back.className='rj-section-back';
+   const f=el('section','',detail);f.dataset.serviceAccent=x.service_section||'unclassified';f.className='rj569-check-form';
+   el('h3',x.item,f);if(x.asset_number)el('p','Asset '+x.asset_number,f);
+   el('p','Inventory location: '+rj569Location(x),f);
+   el('p','Recorded condition: '+x.condition,f);
+   if(x.latest){
+    const h=x.latest;const t=el('div','',f);t.className='rj569-last-check';
+    el('strong','Last check: '+(h.present?h.condition:'Not present'),t);
+    el('p',h.checker_name+' · '+rj569Date(h.checked_at),t);
+    if(h.present)el('p','Observed location: '+([h.apparatus_label,h.location].filter(Boolean).join(' · ')||'Not recorded'),t);
+    if(h.review_needed)el('p','Flagged for equipment review at time of check.',t);
+   }
+   const field=el('fieldset','',f);el('legend','Is the item present?',field);
+   const group=el('div','',field);group.className='rj569-presence';const presenceName='rj569-presence-'+x.id;
+   function choice(label,value){const l=el('label','',group);const i=el('input','',l);i.type='radio';i.name=presenceName;i.value=value;el('span',label,l);return i;}
+   const yes=choice('Present','yes'),no=choice('Not present','no');
+   const observed=el('div','',f);observed.hidden=true;
+   const condition=el('select','',el('label','Observed condition',observed));
+   el('option','Select condition…',condition).value='';
+   for(const c of ['Serviceable','Needs repair','Out of service','Unknown'])el('option',c,condition).value=c;
+   const changeLabel=el('label','',observed);changeLabel.className='rj569-change-location';
+   const change=el('input','',changeLabel);change.type='checkbox';el('span','Change location',changeLabel);
+   const location=personnelField(observed,x.apparatus_id?'Compartment / mounting location':'Station / storage location',x.location||'');
+   location.parentElement.hidden=true;location.disabled=true;
+   change.onchange=()=>{location.disabled=!change.checked;location.parentElement.hidden=!change.checked;if(change.checked)location.focus?.();};
+   const notes=el('textarea','',el('label','Notes (optional)',f));notes.maxLength=1000;notes.rows=3;
+   const feedback=el('p','',f);feedback.setAttribute('role','status');
+   const save=button('Save inventory check',f,async()=>{
+    if(!valid())return;
+    if(!yes.checked&&!no.checked){feedback.textContent='Select present or not present.';return;}
+    if(yes.checked&&!condition.value){feedback.textContent='Select the observed condition.';return;}
+    save.disabled=true;feedback.textContent='Saving check…';
+    try{
+     const p={present:yes.checked,condition:yes.checked?condition.value:null,location:yes.checked?(change.checked?location.value.trim():x.location||''):null,notes:notes.value.trim(),
+      expected_latest:x.latest?.id||null,expected_apparatus:x.apparatus_id||null,expected_location:x.location||'',expected_condition:x.condition};
+     const h=await query(db.rpc('rj569_save_check',{d,e:x.id,p}));
+     if(!valid()||!f.isConnected)return;
+     notice('Inventory check saved · '+h.checker_name+' · '+rj569Date(h.checked_at)+(h.review_needed?' · Flagged for review':''));
+     await loadInventory();
+    }catch(e){if(valid()&&f.isConnected){feedback.textContent='Check not saved: '+(e.message||e);save.disabled=false;}}
+   });save.disabled=true;
+   function sync(){observed.hidden=!yes.checked;condition.disabled=!yes.checked;change.disabled=!yes.checked;location.disabled=!yes.checked||!change.checked;save.disabled=!no.checked&&!(yes.checked&&condition.value);}
+   yes.onchange=no.onchange=condition.onchange=sync;
+   const history=el('details','',f);el('summary','Check history',history);
+   const hout=el('div','',history);let cursor=null,loaded=false;
+   const more=button('Load check history',history,async()=>{
+    more.disabled=true;
+    try{
+     const entries=await query(db.rpc('rj569_check_history',{d,e:x.id,before_id:cursor}));
+     if(!valid()||!f.isConnected)return;
+     if(!loaded&&!entries.length)el('p','No previous checks.',hout);
+     for(const h of entries){
+      const line=el('div','',hout);line.className='rj569-history-entry';
+      el('strong',(h.present?h.condition:'NOT PRESENT')+' · '+h.checker_name,line);
+      el('p',rj569Date(h.checked_at),line);
+      if(h.present){el('p','Location: '+([h.apparatus_label,h.location].filter(Boolean).join(' · ')||'Not recorded'),line);if(h.previous_location!==h.location)el('small','Previous location: '+(h.previous_location||'Not recorded'),line);}
+      if(h.notes)el('p',h.notes,line);
+      if(h.review_needed)el('small','Flagged for review at time of check',line);
+      else if(h.master_updated)el('small','Master inventory updated',line);
+     }
+     loaded=true;cursor=entries.at(-1)?.id||cursor;more.hidden=entries.length<50;more.textContent='Load older checks';more.disabled=false;
+    }catch(e){if(f.isConnected){el('p','History unavailable: '+(e.message||e),hout);more.disabled=false;}}
+   });
+   back.focus?.();list.scrollIntoView?.({block:'start'});
+  }
+ }
+ search.oninput=render;render();
+}
+
 // RC568 — store exact truck compartment independently of the station storage location.
 function rj568AssignmentFields(host,units,x,defaultUnit){
  const activeMember=!!(x?.user_id&&!x?.returned_on);

@@ -1,0 +1,8 @@
+ReadyJake RC564 — Delegated permissions and compact member profiles
+Deploy index.html, app.js, and the included cache-busted app-rc564-*.js together. sw.js is unchanged from RC562 and included for existing notification support. Keep all other existing site files in place. No new SQL is required for these UI changes.
+
+Department Admin > selected member: primary and additional radio callsigns remain visible; use buttons for membership/rank, delegated permissions, member details and authorized record sections. Delegated Permissions replaces the former Officer permissions label. The equipment permission is now labeled Equipment inventory & issued PPE; its database key remains equipment. Titles and duty assignments do not grant permissions automatically. An admin can delegate the equipment and electronics permissions to an ordinary registered member without changing rank or account role.
+
+Personnel > member and Member profile: identity remains visible; open one section at a time for quick look, certifications, apparatus qualifications, training and activities, apparatus/equipment training, PPE and equipment, assignments, contact, and reminders, as applicable. Sections load on demand; returning to the menu retains section controls until the profile is reopened. Existing role restrictions, modules, and save handlers remain in place. No new grants, database policies, or permission mappings are introduced. Previous database permission repair is separate.
+
+Validation: JavaScript module syntax, release/hash consistency and local simulated DOM tests of section navigation, retained controls and permission menu composition. Browser executable was unavailable; visual phone layout, live Supabase and authenticated production workflows have not been tested.

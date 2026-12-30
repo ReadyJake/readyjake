@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='569';
+const READYJAKE_UI_RELEASE='569a';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -1416,21 +1416,22 @@ async function rj569Checks(d,parent,unit,valid){
    const group=el('div','',field);group.className='rj569-presence';const presenceName='rj569-presence-'+x.id;
    function choice(label,value){const l=el('label','',group);const i=el('input','',l);i.type='radio';i.name=presenceName;i.value=value;el('span',label,l);return i;}
    const yes=choice('Present','yes'),no=choice('Not present','no');
-   const observed=el('div','',f);observed.hidden=true;
-   const condition=el('select','',el('label','Observed condition',observed));
-   el('option','Select condition…',condition).value='';
+   const observed=el('div','',f);observed.className='rj569a-observed';
+   const condition=el('select','',el('label','Equipment status (observed condition)',observed));
+   el('option','Select status…',condition).value='';
    for(const c of ['Serviceable','Needs repair','Out of service','Unknown'])el('option',c,condition).value=c;
+   const missingHint=el('small','Status and location cannot be verified when the item is not present.',observed);missingHint.hidden=true;
    const changeLabel=el('label','',observed);changeLabel.className='rj569-change-location';
    const change=el('input','',changeLabel);change.type='checkbox';el('span','Change location',changeLabel);
    const location=personnelField(observed,x.apparatus_id?'Compartment / mounting location':'Station / storage location',x.location||'');
    location.parentElement.hidden=true;location.disabled=true;
-   change.onchange=()=>{location.disabled=!change.checked;location.parentElement.hidden=!change.checked;if(change.checked)location.focus?.();};
+   change.onchange=()=>{location.disabled=no.checked||!change.checked;location.parentElement.hidden=!change.checked;if(change.checked&&!no.checked)location.focus?.();};
    const notes=el('textarea','',el('label','Notes (optional)',f));notes.maxLength=1000;notes.rows=3;
    const feedback=el('p','',f);feedback.setAttribute('role','status');
    const save=button('Save inventory check',f,async()=>{
     if(!valid())return;
     if(!yes.checked&&!no.checked){feedback.textContent='Select present or not present.';return;}
-    if(yes.checked&&!condition.value){feedback.textContent='Select the observed condition.';return;}
+    if(yes.checked&&!condition.value){feedback.textContent='Select the observed equipment status.';return;}
     save.disabled=true;feedback.textContent='Saving check…';
     try{
      const p={present:yes.checked,condition:yes.checked?condition.value:null,location:yes.checked?(change.checked?location.value.trim():x.location||''):null,notes:notes.value.trim(),
@@ -1441,8 +1442,8 @@ async function rj569Checks(d,parent,unit,valid){
      await loadInventory();
     }catch(e){if(valid()&&f.isConnected){feedback.textContent='Check not saved: '+(e.message||e);save.disabled=false;}}
    });save.disabled=true;
-   function sync(){observed.hidden=!yes.checked;condition.disabled=!yes.checked;change.disabled=!yes.checked;location.disabled=!yes.checked||!change.checked;save.disabled=!no.checked&&!(yes.checked&&condition.value);}
-   yes.onchange=no.onchange=condition.onchange=sync;
+   function sync(){condition.disabled=no.checked;change.disabled=no.checked;location.disabled=no.checked||!change.checked;missingHint.hidden=!no.checked;save.disabled=!no.checked&&!(yes.checked&&condition.value);}
+   yes.onchange=no.onchange=condition.onchange=sync;sync();
    const history=el('details','',f);el('summary','Check history',history);
    const hout=el('div','',history);let cursor=null,loaded=false;
    const more=button('Load check history',history,async()=>{

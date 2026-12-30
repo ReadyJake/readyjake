@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='569a';
+const READYJAKE_UI_RELEASE='569b';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -1353,6 +1353,16 @@ function rj569Status(x){
  const c=h.condition||'Unknown';
  return {label:c+(h.review_needed?' · Review needed':''),tone:c==='Serviceable'&&!h.review_needed?'good':c==='Unknown'?'unknown':'alert'};
 }
+// RC569b — show the reason for a defective item's latest check in quick look.
+function rj569bIssueNote(x){
+ const h=x.latest;
+ if(!h?.present||(h.apparatus_id||null)!==(x.apparatus_id||null)||!['Needs repair','Out of service'].includes(h.condition))return '';
+ return typeof h.notes==='string'?h.notes.trim():'';
+}
+function rj569bNotePreview(note){
+ const chars=Array.from(note);
+ return chars.length>180?chars.slice(0,180).join('').trimEnd()+'… (tap for full note)':note;
+}
 function rj569Date(value){return new Date(value).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});}
 function rj569Location(x){return [x.apparatus_label,x.location].filter(Boolean).join(' · ')||'No location recorded';}
 async function rj569Checks(d,parent,unit,valid){
@@ -1394,6 +1404,7 @@ async function rj569Checks(d,parent,unit,valid){
    if(x.asset_number)el('small','Asset '+x.asset_number,b);
    if(x.location)el('small',x.location,b);
    el('span',status.label,b).className='rj566-condition';
+   const issueNote=rj569bIssueNote(x);if(issueNote)el('small','Note: '+rj569bNotePreview(issueNote),b).className='rj569b-issue-note';
    if(x.latest)el('small',rj569Date(x.latest.checked_at),b);
   }
   if(!found.length)el('p','No individual equipment to check here.',grid);
@@ -1410,6 +1421,7 @@ async function rj569Checks(d,parent,unit,valid){
     el('strong','Last check: '+(h.present?h.condition:'Not present'),t);
     el('p',h.checker_name+' · '+rj569Date(h.checked_at),t);
     if(h.present)el('p','Observed location: '+([h.apparatus_label,h.location].filter(Boolean).join(' · ')||'Not recorded'),t);
+    if(typeof h.notes==='string'&&h.notes.trim())el('p','Note: '+h.notes.trim(),t).className='rj569b-full-note';
     if(h.review_needed)el('p','Flagged for equipment review at time of check.',t);
    }
    const field=el('fieldset','',f);el('legend','Is the item present?',field);

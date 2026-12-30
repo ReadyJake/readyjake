@@ -1,0 +1,10 @@
+ReadyJake RC566 — Compact individual equipment finder and apparatus filtering
+
+1. Run RC566.sql in Supabase SQL Editor. It updates the same restricted read-only inventory RPC to provide the linked apparatus label. The department membership/module checks and explicit field allowlist remain; it repeats the RC565 issued-inventory INSERT policy correction. No new grants on base tables, no write permissions or inventory record changes.
+2. Deploy index.html, app.js and the included cache-busted app-rc566-*.js together. sw.js is unchanged and included for existing notification support. Keep other site files in place.
+
+Open Equipment & inventory > Individual assets. Each recorded individual asset is now a compact button with its name, asset identifier when available, recorded assignment/location and condition. Officer views can additionally show a serial identifier where the asset number is absent. Choose a service/type tab, select an apparatus, or use the search field. Select an asset to open its details, then return to the filtered button list. Scanner selection opens the exact matching asset. Existing edit, assignment and history actions remain in the officer asset details. The compact finder also applies to the Communications & Electronics module, including authorized management. Stock/consumables remain separate quantity-based cards.
+
+Apparatus assignment filters use the stored apparatus linkage, not a guess from free-text location. A member sees a department-scoped apparatus label with no member identity or administrative notes. For an unresolved link, the UI shows an unknown apparatus label rather than inventing a unit. The admin inventory uses the department's apparatus records to show and search the unit number/name. The member read-only view requires the updated RPC for the apparatus select; text location search still works on the prior RPC. Type and apparatus filters combine with text search.
+
+Validation: JS module syntax, mock directory open/return, duplicate labels, filter matching, read-only projection fields, scan route, and release/hash consistency. Live Supabase, camera hardware, and iPhone visual layout have not been tested.

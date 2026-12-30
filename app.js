@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='565';
+const READYJAKE_UI_RELEASE='566';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -1116,16 +1116,65 @@ function rj565TypeTabs(host,rows,selected,onSelect){
 function rj565CategorySuggestions(input){
  const list=el('datalist','',input.parentElement);list.id='rj565-types-'+crypto.randomUUID();for(const label of rj565TypePresets)el('option','',list).value=label;input.setAttribute('list',list.id);
 }
-function rj565InventoryRows(data,kind,section,condition,search,today,type='all'){
+// RC566 — compact individual asset buttons, linked apparatus filter and one open record.
+function rj566ApparatusLabel(unit){
+ if(!unit)return 'Assigned apparatus (name unavailable)';
+ return [unit.unit_number,unit.name].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' · ')||'Assigned apparatus (name unavailable)';
+}
+function rj566ApparatusMatch(value,key){
+ return value==='all'||(value==='not-assigned'?!key:value==='assigned'?!!key:value==='unit:'+String(key));
+}
+function rj566ApparatusOptions(select,rows,key,label,prior='all'){
+ select.replaceChildren();
+ for(const [v,t] of [['all','All equipment'],['assigned','Any assigned apparatus'],['not-assigned','Not assigned to apparatus']])el('option',t,select).value=v;
+ const choices=new Map();
+ for(const x of rows){const k=key(x);if(k&&!choices.has(String(k)))choices.set(String(k),label(x));}
+ for(const [k,t] of [...choices].sort((a,b)=>String(a[1]).localeCompare(String(b[1]))))el('option',t,select).value='unit:'+k;
+ select.value=prior==='all'||prior==='assigned'||prior==='not-assigned'||choices.has(prior.slice(5))?prior:'all';
+}
+function rj566AssetDirectory(host,rows,location,renderDetail,{privateIds=false,empty='No matching equipment.'}={}){
+ host.replaceChildren();
+ const grid=el('div','',host);grid.className='rj566-asset-grid';grid.setAttribute('aria-label','Individual equipment');
+ const detail=el('div','',host);detail.className='rj566-asset-detail';detail.hidden=true;
+ const duplicates=new Map(),seen=new Map(),buttons=new Map();
+ const key=x=>[x.item,x.asset_number||(privateIds?x.serial_number:''),location(x),x.condition].join('|');
+ for(const x of rows){const k=key(x);duplicates.set(k,(duplicates.get(k)||0)+1);}
+ function back(focus){
+  detail.hidden=true;detail.replaceChildren();grid.hidden=false;
+  focus?.focus?.({preventScroll:true});host.scrollIntoView?.({block:'start'});
+ }
+ function open(x){
+  if(!rows.includes(x))return;
+  grid.hidden=true;detail.hidden=false;detail.replaceChildren();
+  const b=button('‹ Back to equipment list',detail,()=>back(buttons.get(x)));b.className='rj-section-back';
+  const card=el('section','',detail);card.dataset.serviceAccent=x.service_section||'unclassified';renderDetail(x,card);
+  b.focus?.({preventScroll:true});host.scrollIntoView?.({block:'start'});
+ }
+ for(const x of rows){
+  const k=key(x),count=(seen.get(k)||0)+1;seen.set(k,count);
+  const b=button('',grid,()=>open(x));b.className='rj566-asset-button';buttons.set(x,b);
+  const c=x.condition||'Unknown';b.dataset.tone=c==='Serviceable'?'good':['Needs repair','Out of service','Retired'].includes(c)?'alert':'unknown';
+  el('strong',x.item||'Unnamed equipment',b);
+  const id=x.asset_number?'Asset '+x.asset_number:privateIds&&x.serial_number?'Serial '+x.serial_number:'';
+  if(id)el('small',id,b);
+  const loc=location(x);if(loc)el('small',loc,b);
+  if(duplicates.get(k)>1)el('small','Record '+count+' of '+duplicates.get(k),b);
+  el('span',c,b).className='rj566-condition';
+ }
+ if(!rows.length)el('p',empty,grid);
+ return {open};
+}
+function rj565InventoryRows(data,kind,section,condition,search,today,type='all',apparatus='all'){
  const rows=kind==='stock'?(data.stock||[]):(data.assets||[]);
  const query=String(search||'').trim().toLowerCase();
  return rows.filter(x=>{
   if(section!=='all'&&x.service_section!==section)return false;
   if(kind==='assets'&&type!=='all'&&'type:'+rj565AssetType(x).toLowerCase()!==type)return false;
+  if(kind==='assets'&&!rj566ApparatusMatch(apparatus,x.apparatus))return false;
   const expired=!!x.expires_on&&x.expires_on<today;
   const status=kind==='stock'?(expired?'Expired':Number(x.on_hand)>0?'On hand':'None on hand'):(x.condition||'Unknown');
   if(condition!=='all'&&status!==condition)return false;
-  return [x.item,x.asset_number,x.category,kind==='assets'?rj565AssetType(x):'',x.size,x.kind,x.location,x.condition,status].filter(Boolean).join(' ').toLowerCase().includes(query);
+  return [x.item,x.asset_number,x.category,kind==='assets'?rj565AssetType(x):'',x.size,x.kind,x.location,x.apparatus,x.condition,status].filter(Boolean).join(' ').toLowerCase().includes(query);
  });
 }
 async function rj565LoadMemberInventory(d,root,electronicsOnly){
@@ -1136,6 +1185,7 @@ async function rj565LoadMemberInventory(d,root,electronicsOnly){
  try{
   const data=await query(db.rpc('rj565_member_inventory',{d,electronics_only:electronicsOnly}));
   if(!valid())return;host.replaceChildren();
+  const apparatusReady=(data.assets||[]).every(x=>Object.prototype.hasOwnProperty.call(x,'apparatus'));
   el('h2',electronicsOnly?'Communications & electronics inventory':'Department equipment inventory',host);
   el('p','Read-only operational inventory. Recorded conditions and quantities may not reflect the latest changes; confirm critical equipment before use.',host).className='muted';
   button('Refresh inventory',host,()=>electronicsOnly?loadElectronics():loadInventory()).classList.add('secondary');
@@ -1149,8 +1199,9 @@ async function rj565LoadMemberInventory(d,root,electronicsOnly){
   }
   const service=el('select','',el('label','Inventory section',controls));for(const [v,label] of inventorySections)el('option',label,service).value=v;service.value='all';
   const typeTabs=el('div','',controls);
+  const apparatusLabel=el('label','Apparatus assignment',controls);const apparatus=el('select','',apparatusLabel);if(!apparatusReady){apparatus.disabled=true;el('small','Install RC566.sql to enable linked apparatus filtering. Location search remains available.',controls);}
   const condition=el('select','',el('label','Condition / stock status',controls));
-  const search=personnelField(controls,'Search equipment, asset number, category or location');search.type='search';
+  const search=personnelField(controls,'Search equipment, asset number, category, apparatus or location');search.type='search';
   const summary=el('p','',host);summary.setAttribute('role','status');const list=el('div','',host);
   const today=dayKey(new Date());
   function setupConditions(){
@@ -1160,17 +1211,18 @@ async function rj565LoadMemberInventory(d,root,electronicsOnly){
    condition.value='all';
   }
   function setupTypes(){
-   typeTabs.hidden=kind==='stock';if(kind==='stock')return;
+   typeTabs.hidden=kind==='stock';apparatusLabel.hidden=kind==='stock';if(kind==='stock')return;
    const scoped=(data.assets||[]).filter(x=>service.value==='all'||x.service_section===service.value);
+   rj566ApparatusOptions(apparatus,scoped,x=>x.apparatus,x=>x.apparatus,apparatus.value||'all');
    if(type!=='all'&&!rj565TypeGroups(scoped).some(x=>x.key===type))type='all';
    rj565TypeTabs(typeTabs,scoped,type,k=>{type=k;setupTypes();render();});
   }
   function render(){
    if(!valid())return;
-   const rows=rj565InventoryRows(data,kind,service.value,condition.value,search.value,today,type);
+   const rows=rj565InventoryRows(data,kind,service.value,condition.value,search.value,today,type,apparatus.value||'all');
    list.replaceChildren();summary.textContent=rows.length+' '+(kind==='stock'?'stock lines':'equipment items');
-   for(const x of rows){
-    const card=el('section','',list);card.className='rj565-inventory-card';card.dataset.serviceAccent=x.service_section||'unclassified';
+   function drawCard(x,card){
+    card.className='rj565-inventory-card';card.dataset.serviceAccent=x.service_section||'unclassified';
     el('h3',x.item+(kind==='stock'&&x.size?' · '+x.size:''),card);
     const label=inventorySections.find(v=>v[0]===x.service_section)?.[1]||'Unclassified';
     el('p',[label,x.category||x.kind,x.asset_number&&'Asset '+x.asset_number].filter(Boolean).join(' · '),card);
@@ -1185,10 +1237,11 @@ async function rj565LoadMemberInventory(d,root,electronicsOnly){
      el('small','Inspection due: '+(x.inspection_due||'Not recorded')+' · Replacement: '+(x.replacement_on||'Not recorded'),card);
     }
    }
-   if(!rows.length)el('p','No matching inventory records.',list);
+   if(kind==='assets'){rj566AssetDirectory(list,rows,x=>x.location||'',drawCard,{empty:'No matching inventory records.'});}
+   else{for(const x of rows)drawCard(x,el('section','',list));if(!rows.length)el('p','No matching inventory records.',list);}
   }
-  service.onchange=()=>{type='all';setupTypes();render();};condition.onchange=search.oninput=render;setupConditions();setupTypes();render();
- }catch(e){if(valid()){host.replaceChildren();el('p',e?.code==='PGRST202'?'Inventory viewing update required. Ask your administrator to install RC565.sql.':'Inventory unavailable: '+(e.message||e),host);button('Retry',host,()=>electronicsOnly?loadElectronics():loadInventory());}}
+  service.onchange=()=>{type='all';apparatus.value='all';setupTypes();render();};apparatus.onchange=condition.onchange=search.oninput=render;setupConditions();setupTypes();render();
+ }catch(e){if(valid()){host.replaceChildren();el('p',e?.code==='PGRST202'?'Inventory viewing update required. Ask your administrator to install RC566.sql.':'Inventory unavailable: '+(e.message||e),host);button('Retry',host,()=>electronicsOnly?loadElectronics():loadInventory());}}
 }
 async function loadInventory(){
  const d=current, parent=clear('inventoryBody');parent.dataset.serviceAccent='all';
@@ -1201,6 +1254,10 @@ async function loadInventory(){
  if(selected!==inventorySection)return;
  if(d!==current||page!=='inventory')return;
  const roster=await officerRoster(d,'equipment');
+ let apparatusRows=[];try{apparatusRows=await query(db.from('rj_apparatus').select('id,unit_number,name').eq('department_id',d));}catch{}
+ if(d!==current||page!=='inventory'||selected!==inventorySection)return;
+ const apparatusNames=new Map(apparatusRows.map(x=>[x.id,rj566ApparatusLabel(x)]));
+ const apparatusName=x=>x.apparatus_id?(apparatusNames.get(x.apparatus_id)||'Assigned apparatus (name unavailable)'):'';
  const names=new Map(roster.map(r=>[r.user_id,r.display_name||r.profiles?.display_name]));
  const today=new Date().toISOString().slice(0,10), due=new Date(Date.now()+90*86400000).toISOString().slice(0,10);
  const active=rows.filter(r=>r.condition!=='Retired');
@@ -1208,7 +1265,7 @@ async function loadInventory(){
  el('p',`${active.filter(r=>!r.replacement_on).length} unknown replacement dates · ${active.filter(r=>r.inspection_due&&r.inspection_due<=today).length} inspections due`,parent);
  const actionBar=el('div','',parent);actionBar.className='message-toolbar';actionBar.dataset.rjStart='Individual assets';
  const addAssetButton=button('+ Add individual asset',actionBar,()=>{if(assetFormHost.querySelector('.inventory-form')){assetFormHost.replaceChildren();addAssetButton.setAttribute('aria-expanded','false');return;}inventoryForm(d,null,assetFormHost);addAssetButton.setAttribute('aria-expanded','true');});
- const scanAssetButton=button('Scan / find asset',actionBar,()=>openEquipmentLookup({title:'Find inventory asset',rows,onFound:async(hit,code)=>{assetType='all';drawTypes();search.value=code;render();notice('Found '+hit.item+(hit.asset_number?' · '+hit.asset_number:''));requestAnimationFrame(()=>list.querySelector('section')?.scrollIntoView({block:'start',behavior:'smooth'}));}}));scanAssetButton.classList.add('secondary');scanAssetButton.disabled=true;
+ const scanAssetButton=button('Scan / find asset',actionBar,()=>openEquipmentLookup({title:'Find inventory asset',rows,onFound:async(hit,code)=>{assetType='all';apparatusFilter.value='all';drawTypes();search.value='';render(hit);notice('Found '+hit.item+(hit.asset_number?' · '+hit.asset_number:''));}}));scanAssetButton.classList.add('secondary');scanAssetButton.disabled=true;
  const assetFormHost=el('div','',parent);assetFormHost.id='assetFormHost';addAssetButton.setAttribute('aria-controls','assetFormHost');addAssetButton.setAttribute('aria-expanded','false');
  await stockPanel(d,parent,rows,selected);
  if(d!==current||page!=='inventory')return;
@@ -1218,10 +1275,16 @@ async function loadInventory(){
  function report(){output.replaceChildren();const yr=new Date().getFullYear(), rate=Number(inflation.value);if(!Number.isFinite(rate)||rate<0||rate>100){el('p','Enter inflation between 0 and 100%.',output);return;}const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});let total=0;let unknown=0;for(let i=0;i<Number(horizon.value);i++){let group=active.filter(x=>x.replacement_on&&(i===0?Number(x.replacement_on.slice(0,4))<=yr:Number(x.replacement_on.slice(0,4))===yr+i));let cost=group.reduce((a,x)=>a+(x.replacement_cost===null?0:Number(x.replacement_cost))*Math.pow(1+rate/100,i),0);let missing=group.filter(x=>x.replacement_cost===null).length;total+=cost;unknown+=missing;el('p',`${yr+i}${i===0?' (includes overdue)':''}: ${group.length} items · ${money(cost)}${missing?' · '+missing+' missing costs':''}`,output);}el('h3','Known estimated costs: '+money(total),output);el('p',`${unknown} items in forecast have no cost estimate; ${active.filter(r=>!r.replacement_on).length} items have no replacement date and are excluded.`,output);}
  horizon.onchange=report;inflation.oninput=report;report();
  let assetType='all';const typeTabs=el('div','',parent);typeTabs.dataset.rjStart='Individual assets';
- const search=personnelField(parent,'Search name, equipment number, serial, barcode, category or member');search.parentElement.dataset.rjStart='Individual assets';const list=el('div','',parent);
+ const apparatusLabel=el('label','Apparatus assignment',parent);apparatusLabel.dataset.rjStart='Individual assets';const apparatusFilter=el('select','',apparatusLabel);rj566ApparatusOptions(apparatusFilter,rows,x=>x.apparatus_id,apparatusName);
+ const search=personnelField(parent,'Search name, equipment number, serial, barcode, category, apparatus or member');search.parentElement.dataset.rjStart='Individual assets';const list=el('div','',parent);
  function drawTypes(){rj565TypeTabs(typeTabs,rows,assetType,k=>{assetType=k;drawTypes();render();});}
- function render(){list.replaceChildren();for(const x of rows.filter(r=>(assetType==='all'||'type:'+rj565AssetType(r).toLowerCase()===assetType)&&assetLookupText(r,names.get(r.user_id)).includes(search.value.toLowerCase()))){const card=el('section','',list);card.dataset.serviceAccent=x.service_section||'unclassified';el('h3',x.item,card);el('p',[x.asset_number&&'ID: '+x.asset_number,x.barcode_value&&'Barcode: '+x.barcode_value,x.serial_number&&'Serial: '+x.serial_number,x.category,inventorySections.find(a=>a[0]===x.service_section)?.[1],x.condition].filter(Boolean).join(' · '),card);el('p',x.apparatus_id?'Assigned to apparatus':x.user_id&&!x.returned_on?'Issued to '+(names.get(x.user_id)||'Former member'):'Unassigned / returned',card);el('p','Replacement: '+(x.replacement_on||'Unknown')+' · Inspection due: '+(x.inspection_due||'Unknown'),card);if(x.replacement_on&&x.replacement_on<=due)el('p',x.replacement_on<today?'Replacement overdue':'Replacement due soon',card).style.color='#ffb46b';const admin=el('details','',card);el('summary','Equipment Admin',admin);button('Edit equipment',admin,()=>inventoryForm(d,x,admin));const member=el('select','',admin);el('option','Return to inventory',member).value='';for(const [id,name] of names)el('option',name,member).value=id;const date=personnelField(admin,'Assignment / return date',today,'date');button('Save assignment / return',admin,async()=>{if(!confirm('Record this assignment change?'))return;await query(db.rpc('rj_inventory_assign',{e:x.id,u:member.value||null,dt:date.value}));await loadInventory()});button('Assignment history',admin,async()=>{const h=await query(db.from('rj_equipment_assignment_history').select('*').eq('equipment_id',x.id).order('recorded_at',{ascending:false}));const out=el('div','',admin);for(const a of h)el('p',`${names.get(a.member_id)||'Former member'} · ${a.issued_on||'Unknown'} – ${a.returned_on||'Unknown'}`,out);if(!h.length)el('p','No previous assignments recorded.',out);});}}
- search.oninput=render;drawTypes();render();scanAssetButton.disabled=false;
+ const assignment=x=>x.apparatus_id?apparatusName(x):x.user_id&&!x.returned_on?'Issued to '+(names.get(x.user_id)||'Former member'):x.location||'Unassigned / returned';
+ function render(hit){
+  const found=rows.filter(r=>(assetType==='all'||'type:'+rj565AssetType(r).toLowerCase()===assetType)&&rj566ApparatusMatch(apparatusFilter.value,r.apparatus_id)&&assetLookupText(r,[names.get(r.user_id),apparatusName(r)].filter(Boolean).join(' ')).includes(search.value.trim().toLowerCase()));
+  const directory=rj566AssetDirectory(list,found,assignment,(x,card)=>{el('h3',x.item,card);el('p',[x.asset_number&&'ID: '+x.asset_number,x.barcode_value&&'Barcode: '+x.barcode_value,x.serial_number&&'Serial: '+x.serial_number,x.category,inventorySections.find(a=>a[0]===x.service_section)?.[1],x.condition].filter(Boolean).join(' · '),card);el('p','Location / assignment: '+assignment(x),card);el('p','Replacement: '+(x.replacement_on||'Unknown')+' · Inspection due: '+(x.inspection_due||'Unknown'),card);if(x.replacement_on&&x.replacement_on<=due)el('p',x.replacement_on<today?'Replacement overdue':'Replacement due soon',card).style.color='#ffb46b';const admin=el('details','',card);el('summary','Equipment Admin',admin);button('Edit equipment',admin,()=>inventoryForm(d,x,admin));const member=el('select','',admin);el('option','Return to inventory',member).value='';for(const [id,name] of names)el('option',name,member).value=id;const date=personnelField(admin,'Assignment / return date',today,'date');button('Save assignment / return',admin,async()=>{if(!confirm('Record this assignment change?'))return;await query(db.rpc('rj_inventory_assign',{e:x.id,u:member.value||null,dt:date.value}));await loadInventory()});button('Assignment history',admin,async()=>{const h=await query(db.from('rj_equipment_assignment_history').select('*').eq('equipment_id',x.id).order('recorded_at',{ascending:false}));const out=el('div','',admin);for(const a of h)el('p',`${names.get(a.member_id)||'Former member'} · ${a.issued_on||'Unknown'} – ${a.returned_on||'Unknown'}`,out);if(!h.length)el('p','No previous assignments recorded.',out);});
+  },{privateIds:true});if(hit&&found.includes(hit))directory.open(hit);
+ }
+ apparatusFilter.onchange=search.oninput=()=>render();drawTypes();render();scanAssetButton.disabled=false;
 }
 function inventoryForm(d,x,host){host.querySelector('.inventory-form')?.remove();const f=el('section','',host);f.className='inventory-form';el('h3',x?'Edit equipment':'Add equipment',f);const service=inventorySectionField(f,x);const fields={};for(const [k,label,type] of [['item','Equipment name'],['asset_number','Department equipment number'],['barcode_value','Barcode / label number'],['serial_number','Manufacturer serial number'],['category','Equipment type / category'],['manufacturer','Manufacturer'],['model','Model'],['size','Size'],['location','Storage location'],['manufactured_on','Manufacture date','date'],['purchased_on','Purchase date','date'],['in_service_on','In-service date','date'],['replacement_on','Replacement / expiration date','date'],['inspection_due','Next inspection date','date'],['replacement_cost','Estimated replacement cost ($)','number'],['notes','Notes']])fields[k]=personnelField(f,label,x?.[k]??(k==='category'?'Other':''),type||'text');rj565CategorySuggestions(fields.category);button('Scan barcode into this field',f,()=>openEquipmentLookup({title:'Associate asset barcode',onCode:code=>{fields.barcode_value.value=code}}));el('p','Barcode is optional. Use any unique printed label number or scannable code assigned to this item.',f).className='muted';el('label','Condition',f);const cond=el('select','',f);for(const c of ['Unknown','Serviceable','Needs repair','Out of service','Retired'])el('option',c,cond).value=c;cond.value=x?.condition||'Unknown';const feedback=el('p','',f);feedback.setAttribute('role','alert');feedback.style.color='#ffb1a8';const save=button('Save equipment',f,async()=>{feedback.textContent='';save.disabled=true;try{const data={condition:cond.value,service_section:service.value};for(const [k,v] of Object.entries(fields))data[k]=v.type==='date'?v.value||null:k==='replacement_cost'?(v.value===''?null:Number(v.value)):v.value.trim();if(!data.item)throw Error('Equipment name required');if(data.replacement_cost!==null&&(!Number.isFinite(data.replacement_cost)||data.replacement_cost<0))throw Error('Enter a valid replacement cost');if(x)await query(db.from('rj_issued_equipment').update(data).eq('id',x.id).eq('department_id',d));else await query(db.from('rj_issued_equipment').insert({...data,department_id:d,user_id:null}));await loadInventory();}catch(err){feedback.textContent='Unable to save equipment: '+(err.message||String(err));}finally{save.disabled=false;}});button('Close',f,()=>{f.remove();if(host.id==='assetFormHost')host.previousElementSibling?.setAttribute('aria-expanded','false');});fields.replacement_cost.step='0.01';fields.replacement_cost.min='0';f.scrollIntoView({block:'start',behavior:'smooth'});}
 
@@ -2110,18 +2173,19 @@ async function loadElectronics(){
  const d=current,host=clear('electronicsBody');if(!can(d,'electronics')&&!can(d,'equipment')){button('‹ Equipment inventory',host,async()=>{page='inventory';view();window.scrollTo(0,0);await loadInventory();});await rj565LoadMemberInventory(d,host,true);return;}
  const data=await query(db.rpc('rj_electronics_overview',{d}));if(current!==d||page!=='electronics')return;
  el('p','Existing assets can be included without duplication: an Equipment Officer or administrator can edit their category in the general inventory to match one of the categories below.',host);
- const rows=data.assets, membersById=new Map(data.members.map(x=>[x.id,x.name])), apparatusById=new Map(data.apparatus.map(x=>[x.id,x.name]));
+ const rows=data.assets, membersById=new Map(data.members.map(x=>[x.id,x.name])), apparatusById=new Map(data.apparatus.map(x=>[x.id,rj566ApparatusLabel(x)]));
  const assignment=x=>x.apparatus_id?(apparatusById.get(x.apparatus_id)||'Former apparatus'):x.user_id&&!x.returned_on?(membersById.get(x.user_id)||'Former member'):x.location||'Stock / unassigned';
  const counts=el('div','',host);counts.className='tile-grid';const filter=electronicSelect(host,'Equipment category',[['all','All electronics'],...electronicCategories.map(x=>[x,x])],'all');
  for(const c of electronicCategories){const b=button(c+' · '+rows.filter(x=>x.category===c&&x.condition!=='Retired').length,counts,()=>{filter.value=c;render()});b.className='group-comms';}
- const formHost=el('div','',host);const actionBar=el('div','',host);actionBar.className='message-toolbar';button('+ Add equipment',actionBar,()=>edit(null));button('Scan / find equipment',actionBar,()=>openEquipmentLookup({title:'Find communications / electronics asset',rows,onFound:async(hit,code)=>{filter.value='all';search.value=code;render();notice('Found '+hit.item+(hit.asset_number?' · '+hit.asset_number:''));requestAnimationFrame(()=>list.querySelector('section')?.scrollIntoView({block:'start',behavior:'smooth'}));}})).classList.add('secondary');button('Import inventory (CSV / paste)',actionBar,()=>electronicsImport(d,formHost));
+ const formHost=el('div','',host);const actionBar=el('div','',host);actionBar.className='message-toolbar';button('+ Add equipment',actionBar,()=>edit(null));button('Scan / find equipment',actionBar,()=>openEquipmentLookup({title:'Find communications / electronics asset',rows,onFound:async(hit,code)=>{filter.value='all';apparatusFilter.value='all';search.value='';render(hit);notice('Found '+hit.item+(hit.asset_number?' · '+hit.asset_number:''));}})).classList.add('secondary');button('Import inventory (CSV / paste)',actionBar,()=>electronicsImport(d,formHost));
  button('Export inventory CSV',host,()=>downloadReport('Communications-Electronics',new Date().getFullYear(),['category','item','asset_number','barcode_value','manufacturer','model','serial_number','electronic_id','condition','assigned_to','location','service_section','purchased_on','programmed_on','firmware','battery_condition','battery_replace_on','warranty_until','inspection_due','verified_on','replacement_on','replacement_cost','notes'],rows.map(x=>({...x,assigned_to:assignment(x)}))));
  button('Print inventory',host,()=>{const w=window.open('','_blank');if(!w)throw Error('Allow pop-ups to print');const doc=w.document;doc.title='ReadyJake Communications & Electronics';const title=doc.createElement('h1');title.textContent='Communications & Electronics — '+(depts.find(x=>x.id===d)?.name||'');doc.body.append(title);for(const x of rows){const p=doc.createElement('p');p.textContent=[x.category,x.item,x.asset_number,x.serial_number,x.condition,assignment(x)].filter(Boolean).join(' · ');doc.body.append(p)}w.print();});
  const forecast=el('details','',host);el('summary','Replacement forecast',forecast);const yr=new Date().getFullYear();for(const n of [1,5,10]){const group=rows.filter(x=>x.condition!=='Retired'&&x.replacement_on&&Number(x.replacement_on.slice(0,4))<yr+n);el('p',`${n} year(s), including overdue: ${group.length} items · ${group.reduce((a,x)=>a+Number(x.replacement_cost||0),0).toLocaleString('en-US',{style:'currency',currency:'USD'})} known cost · ${group.filter(x=>x.replacement_cost==null).length} missing costs`,forecast)}el('p',`${rows.filter(x=>x.condition!=='Retired'&&!x.replacement_on).length} active assets without replacement dates.`,forecast);
+ const apparatusFilter=el('select','',el('label','Apparatus assignment',host));rj566ApparatusOptions(apparatusFilter,rows,x=>x.apparatus_id,assignment);
  const search=personnelField(host,'Search equipment, barcode, serial, assigned member or apparatus');const list=el('div','',host);
  function edit(x){formHost.replaceChildren();const f=el('section','',formHost);el('h3',x?'Edit electronics':'Add electronics',f);const cat=electronicSelect(f,'Category',electronicCategories.map(v=>[v,v]),x?.category||(filter.value==='all'?electronicCategories[0]:filter.value));const cond=electronicSelect(f,'Condition',electronicConditions.map(v=>[v,v]),x?.condition||'Unknown');const service=inventorySectionField(f,x||{service_section:'unclassified'});const fields={};for(const [k,l,t] of electronicFields){fields[k]=personnelField(f,l,x?.[k]??'',t||'text');if(k==='replacement_cost'){fields[k].value=x?.[k]??'';fields[k].min=0;fields[k].step='0.01';}if(k==='notes')fields[k].maxLength=4000;}button('Scan barcode into this field',f,()=>openEquipmentLookup({title:'Associate electronics barcode',onCode:code=>{fields.barcode_value.value=code}}));const save=button('Save equipment',f,async()=>{const row={category:cat.value,condition:cond.value,service_section:service.value};for(const [k,v] of Object.entries(fields))row[k]=v.type==='date'?v.value||null:v.type==='number'?v.value===''?null:Number(v.value):v.value.trim();if(!row.item)throw Error('Equipment name required');save.disabled=true;try{await query(db.rpc('rj_electronics_save',{d,e:x?.id||null,items:[row]}));await loadElectronics();notice('Equipment saved.')}finally{save.disabled=false;}});button('Cancel',f,()=>formHost.replaceChildren());f.scrollIntoView({block:'start'});}
- function render(){list.replaceChildren();for(const x of rows.filter(x=>(filter.value==='all'||x.category===filter.value)&&assetLookupText(x,assignment(x)+' '+x.electronic_id+' '+x.model+' '+x.manufacturer).includes(search.value.toLowerCase()))){const card=el('section','',list);card.dataset.serviceAccent=x.service_section||'unclassified';el('h3',x.item,card);el('p',[x.category,x.asset_number,x.barcode_value&&'Barcode: '+x.barcode_value,x.manufacturer,x.model,x.serial_number&&'Serial: '+x.serial_number,x.condition].filter(Boolean).join(' · '),card);el('p','Assigned to: '+assignment(x),card);el('p','Programmed: '+(x.programmed_on||'Unknown')+' · Inspection: '+(x.inspection_due||'Unknown')+' · Verified: '+(x.verified_on||'Unknown'),card);button('Edit equipment',card,()=>edit(x));const a=el('details','',card);el('summary','Assign / transfer / return',a);const choices=[['','Stock / station'],...data.members.map(m=>['m:'+m.id,m.name]),...data.apparatus.map(t=>['a:'+t.id,t.name])];const selected=electronicSelect(a,'Assign to',choices,x.apparatus_id?'a:'+x.apparatus_id:x.user_id&&!x.returned_on?'m:'+x.user_id:'');const loc=personnelField(a,'Station / storage location',x.location);const dt=personnelField(a,'Assignment date',dayKey(new Date()),'date');button('Save assignment',a,async()=>{if(!confirm('Record this assignment change?'))return;await query(db.rpc('rj_electronics_assign',{e:x.id,u:selected.value.startsWith('m:')?selected.value.slice(2):null,a:selected.value.startsWith('a:')?selected.value.slice(2):null,l:loc.value,dt:dt.value}));await loadElectronics();});const service=el('details','',card);el('summary','Service, repairs & verification',service);const note=el('textarea','',service);note.placeholder='Repair, programming or inspection notes';note.maxLength=4000;button('Save service note',service,async()=>{await query(db.rpc('rj_electronics_log',{e:x.id,n:note.value}));note.value='';notice('Service note saved.');});button('Mark inventory verified today',service,async()=>{await query(db.rpc('rj_electronics_save',{d,e:x.id,items:[{verified_on:dayKey(new Date())}]}));await loadElectronics();});const hist=el('div','',service);button('View equipment history',service,async()=>{hist.replaceChildren();const entries=await query(db.rpc('rj_electronics_history_for',{e:x.id}));for(const h of entries){const z=h.detail;const target=(m,a,l)=>m?(membersById.get(m)||m):a?(apparatusById.get(a)||a):l||'Stock';el('p',new Date(h.recorded_at).toLocaleString()+' · '+h.action+' · '+(h.action==='Assignment'?target(z.from_member,z.from_apparatus,z.from_location)+' → '+target(z.to_member,z.to_apparatus,z.to_location):z.note||[z.item,z.condition].filter(Boolean).join(' · ')),hist);}if(!entries.length)el('p','No electronics history yet.',hist);});}if(!list.children.length)el('p','No matching equipment. Add or import inventory to get started.',list);}
- filter.onchange=render;search.oninput=render;render();
+ function render(hit){const found=rows.filter(x=>(filter.value==='all'||x.category===filter.value)&&rj566ApparatusMatch(apparatusFilter.value,x.apparatus_id)&&assetLookupText(x,assignment(x)+' '+x.electronic_id+' '+x.model+' '+x.manufacturer).includes(search.value.trim().toLowerCase()));const directory=rj566AssetDirectory(list,found,assignment,(x,card)=>{el('h3',x.item,card);el('p',[x.category,x.asset_number,x.barcode_value&&'Barcode: '+x.barcode_value,x.manufacturer,x.model,x.serial_number&&'Serial: '+x.serial_number,x.condition].filter(Boolean).join(' · '),card);el('p','Assigned to: '+assignment(x),card);el('p','Programmed: '+(x.programmed_on||'Unknown')+' · Inspection: '+(x.inspection_due||'Unknown')+' · Verified: '+(x.verified_on||'Unknown'),card);button('Edit equipment',card,()=>edit(x));const a=el('details','',card);el('summary','Assign / transfer / return',a);const choices=[['','Stock / station'],...data.members.map(m=>['m:'+m.id,m.name]),...data.apparatus.map(t=>['a:'+t.id,t.name])];const selected=electronicSelect(a,'Assign to',choices,x.apparatus_id?'a:'+x.apparatus_id:x.user_id&&!x.returned_on?'m:'+x.user_id:'');const loc=personnelField(a,'Station / storage location',x.location);const dt=personnelField(a,'Assignment date',dayKey(new Date()),'date');button('Save assignment',a,async()=>{if(!confirm('Record this assignment change?'))return;await query(db.rpc('rj_electronics_assign',{e:x.id,u:selected.value.startsWith('m:')?selected.value.slice(2):null,a:selected.value.startsWith('a:')?selected.value.slice(2):null,l:loc.value,dt:dt.value}));await loadElectronics();});const service=el('details','',card);el('summary','Service, repairs & verification',service);const note=el('textarea','',service);note.placeholder='Repair, programming or inspection notes';note.maxLength=4000;button('Save service note',service,async()=>{await query(db.rpc('rj_electronics_log',{e:x.id,n:note.value}));note.value='';notice('Service note saved.');});button('Mark inventory verified today',service,async()=>{await query(db.rpc('rj_electronics_save',{d,e:x.id,items:[{verified_on:dayKey(new Date())}]}));await loadElectronics();});const hist=el('div','',service);button('View equipment history',service,async()=>{hist.replaceChildren();const entries=await query(db.rpc('rj_electronics_history_for',{e:x.id}));for(const h of entries){const z=h.detail;const target=(m,a,l)=>m?(membersById.get(m)||m):a?(apparatusById.get(a)||a):l||'Stock';el('p',new Date(h.recorded_at).toLocaleString()+' · '+h.action+' · '+(h.action==='Assignment'?target(z.from_member,z.from_apparatus,z.from_location)+' → '+target(z.to_member,z.to_apparatus,z.to_location):z.note||[z.item,z.condition].filter(Boolean).join(' · ')),hist);}if(!entries.length)el('p','No electronics history yet.',hist);});},{privateIds:true,empty:'No matching equipment. Add or import inventory to get started.'});if(hit&&found.includes(hit))directory.open(hit);}
+ filter.onchange=apparatusFilter.onchange=search.oninput=()=>render();render();
 }
 function electronicsImport(d,host){host.replaceChildren();const f=el('section','',host);el('h3','Import existing electronics inventory',f);el('p','Upload CSV or paste authorized spreadsheet rows with a header row. Map columns, preview, then import up to 250 records. Dates must be YYYY-MM-DD. Assign equipment after import; include old assignment text in Notes if needed. Duplicate identifiers reject the entire batch.',f);const file=el('input','',f);file.type='file';file.accept='.csv,.tsv,text/csv,text/tab-separated-values';const text=el('textarea','',f);text.rows=6;text.placeholder='Paste CSV or tab-separated spreadsheet rows';file.onchange=wrap(async()=>{if(!file.files[0])return;if(file.files[0].size>1000000)throw Error('File too large');text.value=await file.files[0].text();});const out=el('div','',f);button('Map columns',f,()=>{out.replaceChildren();const raw=text.value.trim();if(!raw)throw Error('Paste or upload inventory first');const table=raw.split(/\r?\n/,1)[0].includes('\t')?raw.split(/\r?\n/).filter(Boolean).map(s=>s.split('\t')):parseTrainingCSV(raw);const headers=table.shift();if(!headers||!table.length||table.length>250||table.some(r=>r.length!==headers.length))throw Error('Expected a header and 1–250 rows with matching column counts');const mappings={};const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');const options=[['','Not imported'],...headers.map((h,i)=>[String(i),h])];for(const [k,l] of [...electronicFields,['category','Category'],['condition','Condition'],['service_section','Inventory section']]){const idx=headers.findIndex(h=>norm(h)===norm(k)||norm(h)===norm(l));mappings[k]=electronicSelect(out,l,options,idx<0?'':String(idx));}const defaultCategory=electronicSelect(out,'Default category if not mapped',electronicCategories.map(x=>[x,x]),'Other electronics');const preview=el('div','',out);button('Preview import',out,()=>{preview.replaceChildren();const payload=table.map(r=>{const x={category:defaultCategory.value};for(const [k,v] of Object.entries(mappings)){if(v.value==='')continue;const t=r[Number(v.value)].trim();if(electronicFields.some(z=>z[0]===k&&z[2]==='date')){if(t&&!/^\d{4}-\d{2}-\d{2}$/.test(t))throw Error('Use YYYY-MM-DD dates: '+t);x[k]=t||null;}else if(k==='replacement_cost'){if(t&&(!Number.isFinite(Number(t))||Number(t)<0))throw Error('Invalid replacement cost: '+t);x[k]=t?Number(t):null;}else if(t)x[k]=t;}if(!x.item||!electronicCategories.includes(x.category)||x.condition&&!electronicConditions.includes(x.condition)||x.service_section&&!['fire','ems','shared','unclassified'].includes(x.service_section))throw Error('Each row needs a name and valid category, condition and inventory section.');return x;});el('h3',payload.length+' records ready for review',preview);for(const x of payload){const card=el('details','',preview);el('summary',[x.item,x.category,x.asset_number,x.serial_number].filter(Boolean).join(' · '),card);for(const [k,v] of Object.entries(x))el('p',k+': '+(v??''),card);}const save=button('Import '+payload.length+' new assets',preview,async()=>{if(!confirm('Add these records? Existing inventory will not be overwritten.'))return;save.disabled=true;try{const n=await query(db.rpc('rj_electronics_save',{d,e:null,items:payload}));await loadElectronics();notice(n+' assets imported.');}finally{save.disabled=false;}});});});button('Close import',f,()=>host.replaceChildren());f.scrollIntoView({block:'start'});}
 

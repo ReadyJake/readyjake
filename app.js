@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='569b';
+const READYJAKE_UI_RELEASE='570';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -881,7 +881,85 @@ async function renderDayEvents(events,parent){
 
 async function offerCheckin(){const params=new URL(location.href).searchParams, trainingToken=params.get('training_checkin'), calendarToken=params.get('calendar_checkin'), token=trainingToken||calendarToken||params.get('checkin');if(!token||!profile)return;let old=$('qrOffer');if(old)old.remove();let box=el('section','',$('app'));box.id='qrOffer';$('app').prepend(box);el('h3','Attendance check-in',box);button('Confirm my attendance',box,async()=>{let title=await query(db.rpc(trainingToken?'rj_training_checkin':calendarToken?'rj_calendar_checkin':'rj_checkin',{tok:token}));let url=new URL(location.href);url.searchParams.delete(trainingToken?'training_checkin':calendarToken?'calendar_checkin':'checkin');history.replaceState(null,'',url);box.remove();notice('Attendance recorded: '+title)});}
 function sessionScheduleForm(parent,d,initial,fromCalendar){let f=el('section','',parent);if(!fromCalendar)f.dataset.rjStart='Schedule or back-enter';function field(label,type){let i=el('input','',el('label',label,f));i.type=type;return i}let kind=el('select','',el('label','Session type',f));el('option','Meeting',kind).value='meeting';el('option','Work session',kind).value='work';let t=field('Title','text'),dt=field('Date and time','datetime-local'),h=field('Hours','number'),m=field('Minutes','number');kind.value=initial;dt.value=(fromCalendar?calendarDay:dayKey(new Date()))+'T18:30';h.value=1;m.value=0;let n=el('textarea','',el('label','Description',f));button('Save session',f,async()=>{let hours=Number(h.value),mins=Number(m.value);if(!t.value.trim()||!dt.value||!Number.isInteger(hours)||hours<0||!Number.isInteger(mins)||mins<0||mins>59||hours*60+mins<1||hours*60+mins>1440)throw Error('Enter valid title, date and duration');await query(db.rpc('rj_create_session',{d,k:kind.value,t:t.value,dt:new Date(dt.value).toISOString(),m:hours*60+mins,n:n.value}));if(fromCalendar){let date=new Date(dt.value);calendarDay=dayKey(date);calendarMonth=new Date(date.getFullYear(),date.getMonth(),1);scheduleOpen=false;scheduleType='';await loadTraining()}else await loadAttendance()});if(!fromCalendar)button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove())}
-async function loadAttendance(){let d=current, parent=clear('attendanceBody'),admin=can(d,'attendance');el('p','Review recorded meeting and work session attendance here. Schedule new events from Calendar.',parent);let sessions=await query(db.from('rj_sessions').select('*').eq('department_id',d).order('starts_at',{ascending:false}));let roster=admin?await officerRoster(d,'attendance'):[];if(admin||can(d,'events'))rj537MergePanel(parent,d);for(let s of sessions.filter(s=>!s.cancelled)){let box=el('section','',parent);el('small',s.kind==='meeting'?'Meeting':'Work session',box);el('h3',s.title,box);el('p',new Date(s.starts_at).toLocaleDateString()+' · '+timeText(s.starts_at)+' · '+durationText(s.minutes),box);el('p',s.description,box);let rows=await query(db.from('rj_session_attendance').select('*').eq('session_id',s.id));let own=rows.find(r=>r.user_id===user.id);el('p',own?'Your attendance: recorded · '+durationText(own.actual_minutes??s.minutes):'Your attendance: not recorded',box);if(!admin)continue;button('Cancel session',box,async()=>{if(confirm('Cancel this session and notify members?')){await query(db.rpc('rj_cancel_session',{e:s.id}));await loadAttendance();void refreshMessageBell();}});el('p','Recorded attendees: '+rows.length,box);for(let r of rows){const line=el('div','',box);line.className='line';el('strong',(roster.find(x=>x.user_id===r.user_id)?.profiles?.display_name||r.user_id),line);el('p',durationText(r.actual_minutes??s.minutes)+' · '+r.source,line);if(new Date(s.starts_at)<=new Date())rj537TimeButton(line,d,r.user_id,'session',s.id,r.actual_minutes??s.minutes,loadAttendance);}if(new Date(s.starts_at).getTime()-1800000<=Date.now()&&new Date(s.starts_at).getTime()+s.minutes*60000+1800000>Date.now())button('Show QR check-in (15 min)',box,async()=>{let token=await query(db.rpc('rj_open_checkin',{e:s.id}));let url=new URL(location.origin+location.pathname);url.searchParams.set('checkin',token);let old=box.querySelector('.qr-display');if(old)old.remove();let q=el('div','',box);q.className='qr-display';let lib=await import('https://esm.sh/qrcode@1.5.4');let img=el('img','',q);img.alt='Scan attendance QR code';img.style.cssText='width:240px;max-width:100%;display:block';img.src=await (lib.default||lib).toDataURL(url.toString(),{width:300,margin:4});el('p','Scan with your phone camera, sign in if needed, and confirm. Code expires in 15 minutes; generating a new code invalidates the old one.',q);let a=el('a','Open check-in link',q);a.href=url.toString();a.style.color='#f0d39a'});if(new Date(s.starts_at).getTime()-1800000<=Date.now()&&new Date(s.starts_at).getTime()+s.minutes*60000+1800000>Date.now())button('Push QR to station',box,()=>publishStationEvent(d,'session',s.id));if(new Date(s.starts_at)<=new Date())button('Back-enter attendees',box,()=>rj537Backfill(box,d,'session',s,roster,rows,loadAttendance))}if(!sessions.length)el('p','No meetings or work sessions yet.',parent)}
+// RC570 — show both attendance ledgers in the same department Attendance view.
+// Read the existing rows; do not copy or create sessions to make them visible.
+let rj570AttendanceTicket=0;
+function rj570AttendanceEvents(sessions,calendar){
+ return [...sessions.filter(s=>!s.cancelled&&['meeting','work'].includes(s.kind)).map(s=>({...s,ledger:'session',category:s.kind==='meeting'?'Meeting':'Work session'})),
+  ...calendar.filter(e=>!e.cancelled&&e.attendance_enabled&&['work session','department meeting'].includes(String(e.category||'').toLowerCase())).map(e=>({...e,ledger:'calendar',category:String(e.category).toLowerCase()==='work session'?'Work session':'Meeting'}))]
+ .sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at)||String(a.title||'').localeCompare(String(b.title||'')));
+}
+async function loadAttendance(){
+ const d=current,actor=user?.id,parent=clear('attendanceBody'),ticket=++rj570AttendanceTicket;
+ const valid=()=>!rj520Leaving&&current===d&&user?.id===actor&&page==='attendance'&&ticket===rj570AttendanceTicket&&parent.isConnected;
+ const sessionAdmin=can(d,'attendance'),calendarAdmin=can(d,'events');
+ el('p','Review recorded meeting and work session attendance here, including Calendar events. Schedule new events from Calendar.',parent);
+ const loading=el('p','Loading sessions and Calendar events…',parent);loading.setAttribute('role','status');
+ const results=await Promise.allSettled([
+  query(db.from('rj_sessions').select('*').eq('department_id',d).order('starts_at',{ascending:false})),
+  query(db.from('rj_calendar_events').select(calendarColumns).eq('department_id',d).eq('attendance_enabled',true).or('category.ilike.Work session,category.ilike.Department meeting').order('starts_at',{ascending:false}))
+ ]);
+ if(!valid())return;loading.remove();
+ const [legacy,general]=results;
+ for(const [index,result] of results.entries())if(result.status==='rejected')el('p',(index===0?'Attendance-only sessions':'Calendar meetings and work sessions')+' could not be loaded: '+(result.reason?.message||result.reason),parent);
+ if(sessionAdmin||calendarAdmin)rj537MergePanel(parent,d);
+ const events=rj570AttendanceEvents(legacy.status==='fulfilled'?legacy.value||[]:[],general.status==='fulfilled'?general.value||[]:[]);
+ if(!events.length){if(results.every(x=>x.status==='fulfilled'))el('p','No meetings or work sessions yet.',parent);return;}
+ const rosterPromise=sessionAdmin?query(db.rpc('rj_officer_roster',{d,k:'attendance'})).then(rows=>rows.map(x=>({...x,profiles:{display_name:x.display_name}}))).catch(()=>null):Promise.resolve([]);
+ // Create cards in chronological order; limit simultaneous roster/attendance reads.
+ const cards=events.map(e=>{
+  const box=el('section','',parent);el('small',e.category+' · '+(e.ledger==='calendar'?(e.audience==='all'?'Calendar':'Calendar · Restricted'):'Attendance'),box);
+  el('h3',e.title,box);el('p',new Date(e.starts_at).toLocaleDateString()+' · '+timeText(e.starts_at)+' · '+durationText(e.minutes)+' scheduled',box);
+  if(e.location)el('p',e.location,box);if(e.description)el('p',e.description,box);
+  const host=el('div','',box),status=el('p','Loading attendance…',host);return {e,host,status};
+ });
+ for(let index=0;index<cards.length;index+=6){
+  if(!valid())return;
+  await Promise.all(cards.slice(index,index+6).map(async({e,host,status})=>{
+   try{
+    const calendar=e.ledger==='calendar',table=calendar?'rj_calendar_attendance':'rj_session_attendance',key=calendar?'event_id':'session_id';
+    const rows=await query(db.from(table).select('*').eq(key,e.id));
+    if(!valid())return;
+    status.remove();const own=rows.find(r=>r.user_id===actor);
+    el('p',own?'Your attendance: recorded · '+durationText(own.actual_minutes??e.minutes):'Your attendance: not recorded',host);
+    const admin=calendar?calendarAdmin:sessionAdmin;
+    if(!admin)return;
+    const roster=calendar?await query(db.rpc('rj_calendar_invitable',{e:e.id})).catch(()=>null):await rosterPromise;
+    if(!valid())return;
+    el('p','Recorded attendees: '+rows.length,host);
+    if(roster===null)el('p','Member roster unavailable. Attendance is shown; attendee entry is unavailable until the roster loads.',host);
+    for(const r of rows){
+     const line=el('div','',host);line.className='line';
+     el('strong',roster?.find(x=>x.user_id===r.user_id)?.display_name||roster?.find(x=>x.user_id===r.user_id)?.profiles?.display_name||'Member',line);
+     el('p',durationText(r.actual_minutes??e.minutes)+(r.source?' · '+r.source:''),line);
+     if(new Date(e.starts_at)<=new Date()&&(!calendar||e.audience==='all'||r.user_id===actor))rj537TimeButton(line,d,r.user_id,e.ledger,e.id,r.actual_minutes??e.minutes,loadAttendance);
+    }
+    if(new Date(e.starts_at)<=new Date()&&roster!==null&&(!calendar||e.audience==='all'))button('Back-enter attendees',host,()=>rj537Backfill(host,d,e.ledger,e,roster,rows,loadAttendance));
+    if(calendar&&e.audience!=='all')button('Open event in Calendar',host,async()=>{
+     if(!valid())return;const dt=new Date(e.starts_at);calendarDay=dayKey(dt);calendarMonth=new Date(dt.getFullYear(),dt.getMonth(),1);calendarFilter='department';scheduleOpen=false;scheduleType='';page='training';view();await loadTraining();
+    });
+    const qrWindow=new Date(e.starts_at).getTime()-1800000<=Date.now()&&new Date(e.starts_at).getTime()+e.minutes*60000+1800000>Date.now();
+    if(qrWindow&&(!calendar||e.qr_enabled)){
+     button('Show QR check-in (15 min)',host,async()=>{
+      if(!valid())return;
+      const token=await query(db.rpc(calendar?'rj_calendar_open':'rj_open_checkin',{e:e.id}));if(!valid())return;
+      const url=new URL(location.origin+location.pathname);url.searchParams.set(calendar?'calendar_checkin':'checkin',token);host.querySelector('.qr-display')?.remove();
+      const lib=await import('https://esm.sh/qrcode@1.5.4');if(!valid())return;
+      const image=await (lib.default||lib).toDataURL(url.toString(),{width:300,margin:4});if(!valid())return;
+      const q=el('div','',host);q.className='qr-display';const img=el('img','',q);img.alt='Scan attendance QR code';img.style.cssText='width:240px;max-width:100%;display:block';img.src=image;
+      el('p','Scan with your phone camera, sign in if needed, and confirm. Code expires in 15 minutes.',q);const link=el('a','Open check-in link',q);link.href=url.toString();link.style.color='#f0d39a';
+     });
+     if(!calendar||e.audience==='all')button('Push QR to station',host,()=>valid()?publishStationEvent(d,e.ledger,e.id):undefined);
+    }
+    button(calendar?'Cancel event':'Cancel session',host,async()=>{
+     if(valid()&&confirm('Cancel this '+(calendar?'event':'session')+' and notify members?')){
+      await query(db.rpc(calendar?'rj_calendar_cancel':'rj_cancel_session',{e:e.id}));if(valid()){await loadAttendance();void refreshMessageBell();}
+     }
+    });
+   }catch(err){if(valid()){status.remove();el('p','Attendance unavailable: '+(err.message||err),host);}}
+  }));
+ }
+}
 
 async function trainingQR(e,box){let token=await query(db.rpc('rj_open_training_checkin',{e:e.id}));let url=new URL(location.origin+location.pathname);url.searchParams.set('training_checkin',token);box.querySelector('.qr-display')?.remove();let q=el('div','',box);q.className='qr-display';let lib=await import('https://esm.sh/qrcode@1.5.4');let img=el('img','',q);img.alt='Training check-in QR';img.style.cssText='width:240px;max-width:100%;display:block';img.src=await (lib.default||lib).toDataURL(url.toString(),{width:300,margin:4});el('p','Scan and confirm attendance. Expires in 15 minutes. Officer verification is required for training credit.',q);let a=el('a','Open training check-in link',q);a.href=url.toString();a.style.color='#f0d39a';}
 function editTraining(e,box){box.querySelector('.edit-training')?.remove();let f=el('section','',box);f.className='edit-training';function field(label,type,value){let i=el('input','',el('label',label,f));i.type=type;i.value=value;return i}let date=new Date(e.starts_at);let t=field('Title','text',e.title),dt=field('Date and time','datetime-local',dayKey(date)+'T'+String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0')),l=field('Location','text',e.location),h=field('Hours','number',Math.floor(e.planned_minutes/60)),m=field('Minutes','number',e.planned_minutes%60),n=el('textarea','',el('label','Description',f));n.value=e.description||'';button('Save changes',f,async()=>{let hours=Number(h.value),mins=Number(m.value),total=hours*60+mins;if(!t.value.trim()||!dt.value||!Number.isInteger(hours)||!Number.isInteger(mins)||hours<0||mins<0||mins>59||total<1||total>1440)throw Error('Enter valid title, date and duration');await query(db.rpc('rj_edit_training',{e:e.id,t:t.value,dt:new Date(dt.value).toISOString(),l:l.value,m:total,n:n.value}));calendarDay=dayKey(new Date(dt.value));calendarMonth=new Date(new Date(dt.value).getFullYear(),new Date(dt.value).getMonth(),1);await loadTraining()});button('Close',f,()=>f.closest('dialog.rj-incident-window')?rjCloseIncidentWindow():f.remove());}

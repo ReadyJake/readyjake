@@ -3484,31 +3484,73 @@ function rj553RenderIntel(host,snapshot,intel,d){
   else el('p','Insufficient comparable records (at least 5 calls with scene attendance in each 90-day period).',row);
  }
  el('p',intel.history?.samples?intel.history.samples+' aggregate availability observations since '+rj552Time(intel.history.first)+' (last '+rj552Time(intel.history.last)+')':'No availability observations yet. Scheduled sampling starts after SQL installation.',forecast);
- if(members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))rj553TargetEditor(host,d,intel.targets);
 }
-function rj553TargetEditor(host,d,targets){
- const details=el('details','',host);el('summary','Configure department staffing targets',details);
- el('p','Enter your local planning targets, not a universal staffing standard. Each capability slot is a separate person; the total must cover all specialty positions. Set 0 specialty slots when not required.',details);
+// RC577 — keep each staffing target's inputs, feedback and save state independent.
+function rj553TargetEditor(host,d,targets,onChanged){
+ const details=el('details','',host);details.className='rj577-targets';el('summary','Configure department staffing targets',details);
+ el('p','Set the total number of distinct initial responders. Specialty slots are separate people, not overlapping qualifications; use 0 for any specialty not required. The specialty total cannot exceed the personnel target.',details);
+ const actor=user?.id;
+ const valid=()=>details.isConnected&&current===d&&user?.id===actor&&page==='intelligence'&&members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');
  for(const [k,label] of Object.entries(rj553Types)){
-  const row=el('section','',details);el('h4',label,row);const t=targets.find(x=>x.kind===k),inputs={};
-  for(const [key,name] of [['personnel','Total distinct initial responders'],...rj553RoleKeys.map(x=>[x,rj553RoleNames[x]])]){const i=personnelField(row,name,t?.[key]??(key==='personnel'?'':0),'number');i.min=key==='personnel'?1:0;i.max=100;i.step=1;inputs[key]=i;}
-  button('Save '+label+' target',row,async()=>{if(current!==d||page!=='intelligence')return;const p=Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,Number(i.value)]));
-   if(!Number.isInteger(p.personnel)||p.personnel<1||p.personnel>100||rj553RoleKeys.some(k=>!Number.isInteger(p[k])||p[k]<0)||rj553RoleKeys.reduce((s,k)=>s+p[k],0)>p.personnel)throw Error('Enter valid whole-person targets. Specialty slots cannot exceed total.');
-   await query(db.rpc('rj553_target_set',{d,k,p}));await rj553Load(d);
+  const row=el('section','',details);row.className='rj577-target';row.dataset.targetKind=k;el('h4',label,row);
+  let saved=targets.find(x=>x.kind===k)||null,busy=false;
+  const inputs={};
+  const status=el('p',saved?'Current saved target: '+saved.personnel+' initial responders.':'No target saved.',row);status.className='rj577-target-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const setStatus=(message,tone='neutral')=>{status.textContent=message;status.dataset.tone=tone;};
+  for(const [key,name] of [['personnel','Total distinct initial responders'],...rj553RoleKeys.map(x=>[x,rj553RoleNames[x]])]){
+   const i=personnelField(row,name,'','number');i.value=String(saved?.[key]??(key==='personnel'?'':0));i.min=key==='personnel'?1:0;i.max=100;i.step=1;i.inputMode='numeric';inputs[key]=i;
+   i.addEventListener('input',()=>{if(!busy)setStatus('Unsaved changes.');});
+  }
+  const actions=el('div','',row);actions.className='rj577-target-actions';
+  const save=button('Save '+label+' target',actions,async()=>{
+   if(!valid()||busy)return;
+   const p=Object.fromEntries(Object.entries(inputs).map(([key,i])=>[key,i.value.trim()===''&&key==='personnel'?NaN:Number(i.value)]));
+   if(!Number.isInteger(p.personnel)||p.personnel<1||p.personnel>100){setStatus('Enter a total of 1–100 whole responders.','error');inputs.personnel.focus();return;}
+   const bad=rj553RoleKeys.find(key=>!Number.isInteger(p[key])||p[key]<0||p[key]>100);
+   if(bad){setStatus('Enter a whole number from 0–100 for '+rj553RoleNames[bad]+'.','error');inputs[bad].focus();return;}
+   const specialty=rj553RoleKeys.reduce((sum,key)=>sum+p[key],0);
+   if(specialty>p.personnel){setStatus('The '+specialty+' specialty slots exceed the '+p.personnel+' total responders. Increase the personnel target or reduce the specialty slots.','error');return;}
+   await persist(p);
   });
-  if(t)button('Clear target',row,async()=>{if(current!==d||page!=='intelligence'||!confirm('Clear this planning target?'))return;await query(db.rpc('rj553_target_set',{d,k,p:null}));await rj553Load(d);}).className='secondary';
+  const remove=button('Clear target',actions,async()=>{
+   if(!valid()||busy||!saved||!confirm('Clear '+label+' planning target?'))return;
+   await persist(null);
+  });remove.className='secondary';remove.hidden=!saved;
+  async function persist(p){
+   busy=true;save.disabled=true;remove.disabled=true;for(const i of Object.values(inputs))i.disabled=true;setStatus(p?'Saving '+label+'…':'Clearing '+label+'…');
+   try{
+    await query(db.rpc('rj553_target_set',{d,k,p}));
+    if(!valid())return;
+    saved=p;remove.hidden=!saved;
+    for(const [key,i] of Object.entries(inputs))i.value=String(p?.[key]??(key==='personnel'?'':0));
+    setStatus(p?label+' target saved: '+p.personnel+' initial responders.':label+' target cleared.','success');
+    if(k==='general')void rj552Fetch(true);
+    // Refresh only the read-only summaries. Do not rebuild or close this editor.
+    if(onChanged)void onChanged();
+   }catch(e){if(valid())setStatus('Could not '+(p?'save':'clear')+' '+label+': '+(e.message||String(e)),'error');}
+   finally{busy=false;save.disabled=false;remove.disabled=false;for(const i of Object.values(inputs))i.disabled=false;}
+  }
  }
 }
 async function rj553Load(d){
  const host=clear('rj553Body'),actor=user?.id;
  const toolbar=el('div','',host);toolbar.className='rj552-toolbar';button('‹ Dashboard',toolbar,()=>{page='home';view();window.scrollTo(0,0);}).className='secondary';button('Refresh',toolbar,()=>rj553Load(d)).className='secondary';
- const body=el('div','',host);el('p','Loading readiness intelligence…',body);
+ const editor=el('div','',host),body=el('div','',host);el('p','Loading readiness intelligence…',body);
  const valid=()=>current===d&&user?.id===actor&&page==='intelligence'&&body.isConnected&&rj553Allowed(d);
- try{
-  const [snapshot,intel]=await Promise.all([query(db.rpc('rj552_snapshot',{d})),query(db.rpc('rj553_intel',{d}))]);
-  if(!valid())return;body.replaceChildren();el('small','Snapshot '+rj552Time(snapshot.as_of)+' · refresh for current data',body);rj553RenderIntel(body,snapshot,intel,d);
-  if(can(d,'training'))void rj576ReadinessSummary(body,d,valid);
- }catch(e){if(valid()){body.replaceChildren();el('p','Readiness intelligence unavailable: '+(e.message||String(e)),body);}}
+ let editorBuilt=false,seq=0;
+ async function refreshResults(){
+  const token=++seq;
+  try{
+   const [snapshot,intel]=await Promise.all([query(db.rpc('rj552_snapshot',{d})),query(db.rpc('rj553_intel',{d}))]);
+   if(!valid()||token!==seq)return;
+   if(!editorBuilt&&members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin')){
+    rj553TargetEditor(editor,d,intel.targets,refreshResults);editorBuilt=true;
+   }
+   body.replaceChildren();el('small','Snapshot '+rj552Time(snapshot.as_of)+' · refresh for current data',body);rj553RenderIntel(body,snapshot,intel,d);
+   if(can(d,'training'))void rj576ReadinessSummary(body,d,()=>valid()&&token===seq);
+  }catch(e){if(valid()&&token===seq){body.replaceChildren();el('p','Readiness intelligence unavailable: '+(e.message||String(e)),body);button('Retry readiness results',body,refreshResults).className='secondary';}}
+ }
+ await refreshResults();
 }
 
 // RC552 — availability is a self-report, not dispatch authorization.

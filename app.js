@@ -3483,9 +3483,29 @@ function rj563Heatmap(host,intel){
  const bounds=el('small','Local time: '+intel.zone+(intel.history?.first?' · Availability records since '+rj553Time(intel.history.first,intel.zone):' · No availability samples yet'),panel);bounds.className='rj563-coverage-note';
  picker.onchange=paint;paint();
 }
-function rj553RenderIntel(host,snapshot,intel,d){
+// RC581 — independent section menus with retained form and panel nodes.
+// Navigation hides panels instead of removing their controls or unsaved drafts.
+function rj581SectionMenu(parent,sections,backLabel='‹ Staffing analytics',onChange){
+ const shell=el('div','',parent);shell.className='rj581-section-shell';
+ const nav=el('div','',shell);nav.className='rj-section-menu';nav.setAttribute('aria-label','Choose staffing analytics section');
+ const back=button(backLabel,shell,()=>show(null));back.className='rj-section-back';back.hidden=true;
+ const panels={},buttons={};let active=null;
+ function show(key,move=true){
+  if(key!==null&&(!panels[key]||buttons[key].hidden))return;
+  active=key;nav.hidden=key!==null;back.hidden=key===null;
+  for(const [id,panel] of Object.entries(panels))panel.hidden=id!==key;
+  if(onChange)onChange(key);
+  if(move){(key===null?Object.values(buttons).find(b=>!b.hidden):back)?.focus({preventScroll:true});window.scrollTo(0,0);}
+ }
+ for(const [key,label] of sections){
+  const b=button(label+' ›',nav,()=>show(key));b.dataset.rj581Section=key;buttons[key]=b;
+  const panel=el('div','',shell);panel.className='rj581-section-panel';panel.dataset.rj581Panel=key;panel.hidden=true;panels[key]=panel;
+ }
+ return {shell,panels,buttons,show,get active(){return active;},setAvailable(key,allowed){if(!buttons[key])return;buttons[key].hidden=!allowed;if(!allowed&&active===key)show(null,false);}};
+}
+function rj553RenderIntel(panels,snapshot,intel,d,incidentState){
  const now=Date.parse(snapshot.as_of),available=rj553Available(snapshot,intel,now),counts=rj552Counts(rj552Index(snapshot),snapshot.roster,now);
- const score=rj553Score(snapshot,intel),banner=el('section','',host);el('h3','Documented readiness index',banner);
+ const score=rj553Score(snapshot,intel),banner=el('section','',panels.index);el('h3','Documented readiness index',banner);
  el('strong',score.score===null?'Incomplete data':score.score+' / 100',banner).className='rj553-big';
  el('p','Equal-weight planning index of six recorded indicators; not a safety rating, regulatory standard or permission to respond. Unknown indicators are not treated as zero or omitted to inflate the score.',banner).className='muted';
  for(const x of score.result){const row=el('div','',banner);row.className='rj553-score-row';el('strong',x.name,row);
@@ -3493,7 +3513,7 @@ function rj553RenderIntel(host,snapshot,intel,d){
   if(x.score!==null){const bar=el('progress','',row);bar.max=100;bar.value=x.score;bar.setAttribute('aria-label',x.name);}
  }
  el('small',counts.unknown+' of '+snapshot.roster.length+' members have no current availability report. Certification score is among verified records, not all required credentials. Equipment score uses recorded condition and due dates; not a physical inspection. Turnout index is the confirmed response rate; true staffing needs remain department-specific.',banner);
- const cap=el('section','',host);el('h3','Declared initial-response capabilities',cap);const grid=el('div','',cap);grid.className='rj552-metrics';
+ const cap=el('section','',panels.capabilities);el('h3','Declared initial-response capabilities',cap);const grid=el('div','',cap);grid.className='rj552-metrics';
  for(const k of rj553RoleKeys){const row=el('div','',grid);el('strong',String(available.filter(p=>p.roles.has(k)).length),row);el('small',rj553RoleNames[k],row);}
  el('p','Cross-trained members count once toward total staffing and once in each capability they hold. Capability counts are not crew assignments.',cap).className='muted';
  const peopleByCapability=el('details','',cap);el('summary','Who is counted by capability',peopleByCapability);
@@ -3502,11 +3522,12 @@ function rj553RenderIntel(host,snapshot,intel,d){
 
  const units=new Map((intel.units||[]).map(u=>[u.id,{label:u.label,ids:new Set()}]));for(const c of intel.capabilities)if(c.unit_id){if(!units.has(c.unit_id))units.set(c.unit_id,{label:c.unit_label,ids:new Set()});if(available.some(p=>p.user_id===c.user_id))units.get(c.unit_id).ids.add(c.user_id);}
  if(units.size){const list=el('details','',cap);el('summary','Available drivers by in-service apparatus',list);for(const u of units.values()){const p=el('p',u.label+': '+u.ids.size+' declared available qualified driver(s)',list);if(!u.ids.size){p.className='rj553-risk';p.append(' — no confirmed driver');}}}
- const incident=el('section','',host);el('h3','Incident-type target coverage',incident);
+ const incident=el('section','',panels.incident);el('h3','Incident-type target coverage',incident);
  el('p','Minimum headcount and independent qualification requirements. Cross-trained responders can meet multiple capability minimums. This measures available qualifications, not simultaneous crew assignments or operational clearance. Each incident target is assessed independently.',incident).className='muted';
  const pts=rj553Points(snapshot,intel,24);
+ const incidentMenu=rj581SectionMenu(incident,Object.entries(rj553Types),'‹ Incident types',key=>{incidentState.key=key;});
  for(const [k,label] of Object.entries(rj553Types)){
-  const t=intel.targets.find(x=>x.kind===k),line=el('div','',incident);line.className='line';el('strong',label,line);if(!t){el('p','Target not configured',line);continue;}
+  const t=intel.targets.find(x=>x.kind===k),line=el('div','',incidentMenu.panels[k]);line.className='line';el('strong',label,line);if(!t){el('p','Target not configured',line);continue;}
   const match=rj553Match(available,t);let low=match.percent,first=null;
   for(const stamp of pts.slice(0,-1)){const m=rj553Match(rj553Available(snapshot,intel,stamp),t);if(m.percent<low)low=m.percent;if(first===null&&m.percent<100)first=stamp;}
   el('p',match.met===match.total?'All minimum requirements met':(match.total-match.met)+' of '+match.total+' minimum requirements below target',line).className=match.met===match.total?'':'rj553-risk';
@@ -3516,8 +3537,9 @@ function rj553RenderIntel(host,snapshot,intel,d){
   if(gaps.length)el('p','Below minimum: '+gaps.join(', '),line).className='rj553-risk';
   if(first!==null)el('small','Coverage watch: potential shortfall beginning '+rj553Time(first,intel.zone),line).className='rj553-risk';
  }
- rj563Heatmap(host,intel);
- const forecast=el('section','',host);el('h3','Historical demand vs upcoming coverage',forecast);
+ if(incidentState.key)incidentMenu.show(incidentState.key,false);
+ rj563Heatmap(panels.heatmap,intel);
+ const forecast=el('section','',panels.forecast);el('h3','Historical demand vs upcoming coverage',forecast);
  const map=new Map((intel.demand||[]).map(x=>[x.day+':'+x.hour,x]));const hm=new Map((intel.history?.bins||[]).map(x=>[x.day+':'+x.hour,x]));
  const goal=intel.targets.find(x=>x.kind==='general');
  el('p','Past 365 days of recorded incidents, grouped by weekday and four-hour local-time band ('+intel.zone+'). Past volume is context, not a prediction that an incident will occur. Availability history begins when this update is installed; no past availability is inferred.',forecast).className='muted';
@@ -3540,12 +3562,13 @@ function rj553RenderIntel(host,snapshot,intel,d){
 }
 // RC577 — keep each staffing target's inputs, feedback and save state independent.
 function rj553TargetEditor(host,d,targets,onChanged){
- const details=el('details','',host);details.className='rj577-targets';el('summary','Configure department staffing targets',details);
+ const details=el('div','',host);details.className='rj577-targets';el('h3','Configure department staffing targets',details);
  el('p','Set the minimum number of individual responders and the minimum qualified people in each category. Cross-trained members may count in multiple categories, so the category totals can exceed the headcount. Enter 0 for a category not required. Each individual category must be no greater than the headcount target.',details);
  const actor=user?.id;
  const valid=()=>details.isConnected&&current===d&&user?.id===actor&&page==='intelligence'&&members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');
+ const targetMenu=rj581SectionMenu(details,Object.entries(rj553Types),'‹ Staffing target types');
  for(const [k,label] of Object.entries(rj553Types)){
-  const row=el('section','',details);row.className='rj577-target';row.dataset.targetKind=k;el('h4',label,row);
+  const row=el('section','',targetMenu.panels[k]);row.className='rj577-target';row.dataset.targetKind=k;el('h4',label,row);
   let saved=targets.find(x=>x.kind===k)||null,busy=false;
   const inputs={};
   const status=el('p',saved?'Current saved target: '+saved.personnel+' initial responders.':'No target saved.',row);status.className='rj577-target-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -3587,21 +3610,45 @@ function rj553TargetEditor(host,d,targets,onChanged){
 }
 async function rj553Load(d){
  const host=clear('rj553Body'),actor=user?.id;
- const toolbar=el('div','',host);toolbar.className='rj552-toolbar';button('‹ Dashboard',toolbar,()=>{page='home';view();window.scrollTo(0,0);}).className='secondary';button('Refresh',toolbar,()=>rj553Load(d)).className='secondary';
- const editor=el('div','',host),body=el('div','',host);el('p','Loading readiness intelligence…',body);
- const valid=()=>current===d&&user?.id===actor&&page==='intelligence'&&body.isConnected&&rj553Allowed(d);
+ const toolbar=el('div','',host);toolbar.className='rj552-toolbar';button('‹ Dashboard',toolbar,()=>{page='home';view();window.scrollTo(0,0);}).className='secondary';
+ const refresh=button('Refresh',toolbar,()=>refreshResults());refresh.className='secondary';
+ const status=el('small','Loading readiness intelligence…',host);status.setAttribute('role','status');
+ const sections=[['index','Readiness index'],['capabilities','Response capabilities'],['incident','Incident-type coverage'],['heatmap','Weekly heat map'],['forecast','Historical demand & forecast']];
+ if(can(d,'training'))sections.push(['development','Member development']);
+ const admin=members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');if(admin)sections.push(['targets','Configure staffing targets']);
+ const menu=rj581SectionMenu(host,sections);menu.shell.hidden=true;
+ const panels=menu.panels,readOnly=['index','capabilities','incident','heatmap','forecast'],incidentState={key:null};
+ if(panels.development)menu.setAvailable('development',false);
+ const valid=()=>current===d&&user?.id===actor&&page==='intelligence'&&menu.shell.isConnected&&rj553Allowed(d);
  let editorBuilt=false,seq=0;
  async function refreshResults(){
-  const token=++seq;
+  const token=++seq;refresh.disabled=true;status.textContent='Refreshing readiness intelligence…';
   try{
    const [snapshot,intel]=await Promise.all([query(db.rpc('rj552_snapshot',{d})),query(db.rpc('rj553_intel',{d}))]);
    if(!valid()||token!==seq)return;
-   if(!editorBuilt&&members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin')){
-    rj553TargetEditor(editor,d,intel.targets,refreshResults);editorBuilt=true;
+   if(!editorBuilt&&panels.targets){rj553TargetEditor(panels.targets,d,intel.targets,refreshResults);editorBuilt=true;}
+   for(const key of readOnly)panels[key].replaceChildren();
+   rj553RenderIntel(panels,snapshot,intel,d,incidentState);
+   status.textContent='Snapshot '+rj552Time(snapshot.as_of)+' · refresh for current data';menu.shell.hidden=false;
+   if(panels.development){
+    panels.development.replaceChildren();
+    // The optional summary keeps its own existing module and officer checks.
+    const development=el('div','',panels.development);
+    void (async()=>{
+     await rj576ReadinessSummary(development,d,()=>valid()&&token===seq);
+     if(!valid()||token!==seq)return;
+     menu.setAvailable('development',development.childElementCount>0);
+     const detail=development.querySelector('details');if(detail)detail.open=true;
+    })();
    }
-   body.replaceChildren();el('small','Snapshot '+rj552Time(snapshot.as_of)+' · refresh for current data',body);rj553RenderIntel(body,snapshot,intel,d);
-   if(can(d,'training'))void rj576ReadinessSummary(body,d,()=>valid()&&token===seq);
-  }catch(e){if(valid()&&token===seq){body.replaceChildren();el('p','Readiness intelligence unavailable: '+(e.message||String(e)),body);button('Retry readiness results',body,refreshResults).className='secondary';}}
+  }catch(e){if(valid()&&token===seq){
+   status.textContent='Readiness intelligence unavailable: '+(e.message||String(e));
+   // Do not leave stale analytics displayed after a failed refresh.
+   for(const key of readOnly){panels[key].replaceChildren();el('p','Readiness results unavailable. Select Refresh to retry.',panels[key]).className='rj553-risk';}
+   if(panels.development){panels.development.replaceChildren();menu.setAvailable('development',false);}
+   if(!editorBuilt&&panels.targets)menu.setAvailable('targets',false);
+  }}finally{if(token===seq)refresh.disabled=false;}
+  if(valid()&&editorBuilt&&panels.targets)menu.setAvailable('targets',true);
  }
  await refreshResults();
 }

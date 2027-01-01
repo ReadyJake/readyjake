@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='575';
+const READYJAKE_UI_RELEASE='575a';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -925,7 +925,7 @@ function rj574Forecast(host,w){
 }
 function rj574Allowed(){return !!(user&&current&&!rj520Leaving&&members.some(m=>m.department_id===current&&rj520Active(m,depts)));}
 function rj574Scope(){return rj574Allowed()?user.id+'|'+current:'';}
-function rj574Reset(){const s=rj574State;Object.assign(s,{scope:'',config:null,configAt:0,configBusy:false,weather:null,weatherAt:0,weatherBusy:false,seq:s.seq+1});for(const id of ['rj574Alert','rj574Home','rj574Page','goWeather']){const x=$(id);if(x){x.hidden=true;if(id!=='goWeather')x.replaceChildren();}}}
+function rj574Reset(){const s=rj574State;Object.assign(s,{scope:'',config:null,configAt:0,configBusy:false,weather:null,weatherAt:0,weatherBusy:false,seq:s.seq+1});for(const id of ['rj574Alert','rj574Page','goWeather']){const x=$(id);if(x){x.hidden=true;if(id!=='goWeather')x.replaceChildren();}}}
 function rj574Open(){if(!rj574Allowed())return;page='weather';view();window.scrollTo(0,0);}
 function rj574Admin(){return members.some(m=>m.department_id===current&&rj520Active(m,depts)&&m.role==='admin');}
 function rj574Settings(host,c){
@@ -970,15 +970,14 @@ function rj574PhoneControl(host){
 }
 function rj574Paint(){
  const s=rj574State;if(s.scope!==rj574Scope()||!s.scope)return;const c=s.config,w=rj574Active(s.weather),enabled=!!c?.enabled;
- const strip=$('rj574Alert'),home=$('rj574Home'),nav=$('goWeather'),full=$('rj574Page');
+ const strip=$('rj574Alert'),nav=$('goWeather'),full=$('rj574Page');
  nav.toggleAttribute('aria-current',page==='weather');
- nav.hidden=!enabled&&!rj574Admin();nav.textContent='Weather';strip.hidden=!enabled;home.hidden=!enabled||page!=='home';full.hidden=page!=='weather';
+ nav.hidden=!enabled&&!rj574Admin();nav.textContent='Weather';strip.hidden=!enabled;full.hidden=page!=='weather';
  if(enabled){
   const alerts=w?.alerts?.filter(x=>Date.parse(x.expires)>Date.now()&&(!x.ends||Date.parse(x.ends)>Date.now()));
   const label=Array.isArray(alerts)?alerts.length?alerts.length+' NWS alert'+(alerts.length===1?'':'s')+' · '+rj574AlertText(alerts[0]):'No active NWS alerts reported':'Weather alert status unavailable';
   if(strip.textContent!==label){strip.replaceChildren();button(label,strip,rj574Open).className='rj574-alert-button';}
   strip.dataset.tone=alerts?.length?(rj574Severity(alerts[0])>=3?'danger':'warning'):'neutral';
-  if(!home.hidden){home.replaceChildren();const row=el('div','',home);row.className='rj574-home-row';el('strong','Weather & fire danger',row);button('Open weather ›',row,rj574Open);rj574ObservationView(home,w);}
  }
  if(full.hidden)return;
  // Keep saved settings and expanded panels intact during background polls. Only repaint live data.

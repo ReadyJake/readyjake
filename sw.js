@@ -1,4 +1,4 @@
-/* ReadyJake RC562: network-only service worker, no private record caching. */
+/* ReadyJake RC574: network-only service worker, no private record caching. */
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('push', event => {
@@ -25,12 +25,13 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async()=>{
     const url = new URL(self.registration.scope);
+    const isWeather=event.notification.data?.category==='weather';
     const isAvailability=['availability_daily','availability_expired'].includes(event.notification.data?.category);
-    url.searchParams.set(isAvailability?'rj_availability':'rj_notification','1');
+    url.searchParams.set(isWeather?'rj_weather':isAvailability?'rj_availability':'rj_notification','1');
     const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true});
     // Do not navigate a shared station dashboard or discard a user's draft.
     const existing = windows.find(c=>{ const u=new URL(c.url); return u.origin===url.origin && u.pathname===url.pathname && !u.hash.startsWith('#station='); });
-    if(existing){await existing.focus();if(isAvailability)existing.postMessage({type:'rj562_availability_reminder'});return;}
+    if(existing){await existing.focus();if(isWeather)existing.postMessage({type:'rj574_weather'});else if(isAvailability)existing.postMessage({type:'rj562_availability_reminder'});return;}
     await self.clients.openWindow(url.href);
   })());
 });

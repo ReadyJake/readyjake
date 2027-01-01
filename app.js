@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='576';
+const READYJAKE_UI_RELEASE='583';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -221,7 +221,7 @@ async function refresh(){
  if(valid()&&page==='home'&&rj552Allowed(current)&&new URLSearchParams(location.search).get('rj_availability')==='1'){
   const url=new URL(location.href);url.searchParams.delete('rj_availability');history.replaceState(null,'',url.href);rj552Open();
  }
- if(valid()&&page==='home'&&rj574Allowed()&&new URLSearchParams(location.search).get('rj_weather')==='1'){const url=new URL(location.href);url.searchParams.delete('rj_weather');history.replaceState(null,'',url.href);rj574Open();}
+ if(valid()&&page==='home'&&rj574Allowed()&&new URLSearchParams(location.search).get('rj_weather')==='1'){const url=new URL(location.href);url.searchParams.delete('rj_weather');history.replaceState(null,'',url.href);rj574Open('alerts');}
 }
 // RC519: optional, department-scoped co-branding. Never changes app icons or alerts.
 var rj519Owner='',rj519Request=0;
@@ -914,9 +914,10 @@ function rj574Map(host,c){
  rj574Link(box,'Open original fire danger map',url);
 }
 function rj574MapRefresh(img){const slot=String(Math.floor(Date.now()/900000));if(img.dataset.slot===slot)return;img.dataset.slot=slot;img.hidden=false;const u=new URL(img.dataset.base);u.searchParams.set('rj_refresh',slot);img.src=u.href;}
-function rj574Forecast(host,w){
- for(const [name,source,max] of [['Hourly forecast',w?.hourly,12],['Seven-day forecast',w?.forecast,14]]){
-  const box=el('details','',host);box.className='rj574-card';el('summary',name,box);
+function rj574Forecast(host,w,kind){
+ for(const [key,name,source,max] of [['hourly','Hourly forecast',w?.hourly,12],['weekly','Seven-day forecast',w?.forecast,14]]){
+  if(key!==kind)continue;
+  const box=el('section','',host);box.className='rj574-card';el('h3',name,box);
   const periods=rj574Active(w)&&Array.isArray(source?.periods)?source.periods.filter(p=>Date.parse(p.endTime)>Date.now()).slice(0,max):[];
   if(!periods.length){el('p','Forecast unavailable.',box);continue;}
   el('small','NWS forecast · '+rj574Time(source.updated||source.generatedAt),box);
@@ -925,11 +926,15 @@ function rj574Forecast(host,w){
 }
 function rj574Allowed(){return !!(user&&current&&!rj520Leaving&&members.some(m=>m.department_id===current&&rj520Active(m,depts)));}
 function rj574Scope(){return rj574Allowed()?user.id+'|'+current:'';}
-function rj574Reset(){const s=rj574State;Object.assign(s,{scope:'',config:null,configAt:0,configBusy:false,weather:null,weatherAt:0,weatherBusy:false,seq:s.seq+1});for(const id of ['rj574Alert','rj574Page','goWeather']){const x=$(id);if(x){x.hidden=true;if(id!=='goWeather')x.replaceChildren();}}}
-function rj574Open(){if(!rj574Allowed())return;page='weather';view();window.scrollTo(0,0);}
+function rj574Reset(){const s=rj574State;Object.assign(s,{scope:'',config:null,configAt:0,configBusy:false,weather:null,weatherAt:0,weatherBusy:false,seq:s.seq+1});for(const id of ['rj574Alert','rj574Page','goWeather']){const x=$(id);if(x){x.hidden=true;if(id!=='goWeather')x.replaceChildren();if(id==='rj574Page'){delete x.rj583Menu;if(x.rj583Entry?.scope!==rj574Scope())delete x.rj583Entry;}}}}
+function rj574Open(section=null){
+ if(!rj574Allowed())return;
+ const full=$('rj574Page');full.rj583Entry={scope:rj574Scope(),section};
+ page='weather';view();window.scrollTo(0,0);
+}
 function rj574Admin(){return members.some(m=>m.department_id===current&&rj520Active(m,depts)&&m.role==='admin');}
 function rj574Settings(host,c){
- const d=current,scope=rj574Scope(),box=el('details','',host);box.className='rj574-card';el('summary','Department weather settings',box);box.open=!c?.enabled;
+ const d=current,scope=rj574Scope(),box=el('section','',host);box.className='rj574-card';el('h3','Department weather settings',box);
  const check=(label,value)=>{const l=el('label',label,box),x=el('input','',l);x.type='checkbox';x.checked=value;return x;};
  const enabled=check('Enable weather module',!!c?.enabled),station=check('Show weather on station displays',c?.station_display!==false);
  const dep=depts.find(x=>x.id===d),vt=/^(VT|Vermont)$/i.test(dep?.state||'');
@@ -976,29 +981,55 @@ function rj574Paint(){
  if(enabled){
   const alerts=w?.alerts?.filter(x=>Date.parse(x.expires)>Date.now()&&(!x.ends||Date.parse(x.ends)>Date.now()));
   const label=Array.isArray(alerts)?alerts.length?alerts.length+' NWS alert'+(alerts.length===1?'':'s')+' · '+rj574AlertText(alerts[0]):'No active NWS alerts reported':'Weather alert status unavailable';
-  if(strip.textContent!==label){strip.replaceChildren();button(label,strip,rj574Open).className='rj574-alert-button';}
+  if(strip.textContent!==label){strip.replaceChildren();button(label,strip,()=>rj574Open('alerts')).className='rj574-alert-button';}
   strip.dataset.tone=alerts?.length?(rj574Severity(alerts[0])>=3?'danger':'warning'):'neutral';
  }
  if(full.hidden)return;
- // Keep saved settings and expanded panels intact during background polls. Only repaint live data.
- let live=full.querySelector('.rj574-live');
- if(!live||full.dataset.scope!==s.scope||full.dataset.config!==JSON.stringify([c,!!s.configAt])){
-  full.replaceChildren();full.dataset.scope=s.scope;full.dataset.config=JSON.stringify([c,!!s.configAt]);el('h2','Weather & fire danger',full);
-  el('small','Operational information only. NWS warnings and official local guidance take precedence.',full);
-  if(!c){el('p',s.configAt?'No weather settings available. If the migration has been applied, configure below.':'Checking department settings…',full);}
+ // The menu and static settings keep their DOM during polling; only live
+ // weather sections are repainted. Department changes discard old panels.
+ let menu=full.rj583Menu;
+ const admin=rj574Admin(),signature=JSON.stringify([c,!!s.configAt,admin]);
+ if(!menu||menu.shell.parentNode!==full||full.dataset.scope!==s.scope||full.dataset.config!==signature){
+  const old=menu?.shell.parentNode===full&&full.dataset.scope===s.scope?menu.active:null;
+  full.replaceChildren();full.dataset.scope=s.scope;full.dataset.config=signature;el('h2','Weather & fire danger',full);
+  if(!c)el('p',s.configAt?'No weather settings available. Configure department weather settings below if authorized.':'Checking department settings…',full);
+  const ids=[c?.pws_station_1,c?.pws_station_2].filter(id=>/^[A-Z0-9]{3,24}$/.test(id||''));
+  const sections=[];
   if(enabled){
-   const actions=el('div','',full);actions.className='rj574-actions';button('Refresh weather',actions,()=>rj574Refresh(true));rj574Link(actions,'NWS radar','https://radar.weather.gov/');rj574Link(actions,'NWS alerts','https://www.weather.gov/alerts');
-   live=el('div','',full);live.className='rj574-live';rj574Map(full,c);
-   const ids=[c.pws_station_1,c.pws_station_2].filter(Boolean);if(ids.length){const box=el('section','',full);box.className='rj574-card';el('h3','Local personal weather stations',box);el('small','Open Weather Underground for readings; live API access is not configured.',box);for(const id of ids)if(/^[A-Z0-9]{3,24}$/.test(id))rj574Link(box,id,'https://www.wunderground.com/dashboard/pws/'+id);}
-   rj574PhoneControl(full);
+   sections.push(['observations','Current observations'],['alerts','NWS weather alerts'],['hourly','Hourly forecast'],['weekly','Seven-day forecast'],['radar','Radar & official links']);
+   if(rj574GovImage(c.fire_map_url))sections.push(['fire','Fire danger map']);
+   if(ids.length)sections.push(['stations','Local weather stations']);
+   sections.push(['notifications','Weather notifications']);
   }
-  if(rj574Admin())rj574Settings(full,c);
+  if(admin)sections.push(['settings','Department weather settings']);
+  if(enabled)sections.push(['refresh','Refresh weather',()=>rj574Refresh(true)]);
+  menu=rj581SectionMenu(full,sections,'‹ Weather menu');full.rj583Menu=menu;
+  menu.shell.querySelector('.rj-section-menu').setAttribute('aria-label','Weather sections');
+  const p=menu.panels;
+  if(enabled){
+   menu.buttons.refresh.textContent='Refresh weather';
+   const radar=el('section','',p.radar);radar.className='rj574-card';el('h3','Radar & official links',radar);el('small','Operational information only. NWS warnings and official local guidance take precedence.',radar);rj574Link(radar,'NWS radar','https://radar.weather.gov/');rj574Link(radar,'NWS alerts','https://www.weather.gov/alerts');
+   if(p.fire)rj574Map(p.fire,c);
+   if(p.stations){const box=el('section','',p.stations);box.className='rj574-card';el('h3','Local personal weather stations',box);el('small','Open Weather Underground for readings; live API access is not configured.',box);for(const id of ids)rj574Link(box,id,'https://www.wunderground.com/dashboard/pws/'+id);}
+   rj574PhoneControl(p.notifications);
+  }
+  if(p.settings)rj574Settings(p.settings,c);
+  if(old&&p[old])menu.show(old,false);
  }
- if(!live)return;
+ const entry=full.rj583Entry;
+ if(entry){
+  if(entry.scope!==s.scope)full.rj583Entry=null;
+  else if(!entry.section||menu.panels[entry.section]||s.configAt){menu.show(menu.panels[entry.section]?entry.section:null,false);full.rj583Entry=null;}
+ }
+ if(!enabled)return;
  for(const img of full.querySelectorAll('.rj574-map'))rj574MapRefresh(img);
- const key=JSON.stringify([w,w?.alerts?.filter(x=>Date.parse(x.expires)>Date.now())]);if(live.dataset.key===key)return;live.dataset.key=key;
- live.replaceChildren();const a=el('section','',live);a.className='rj574-card';el('h3','NWS weather alerts',a);rj574RenderAlerts(a,w);if(w)el('small','Feed checked '+rj574Time(new Date(w.at).toISOString()),a);
- const o=el('section','',live);o.className='rj574-card';el('h3','Current observations',o);rj574ObservationView(o,w);rj574Forecast(live,w);
+ const key=JSON.stringify([w,w?.alerts?.filter(x=>Date.parse(x.expires)>Date.now()&&(!x.ends||Date.parse(x.ends)>Date.now())),w?.observation&&Date.now()-Date.parse(w.observation.timestamp)<7200000,w?.hourly?.periods?.filter(x=>Date.parse(x.endTime)>Date.now()).map(x=>x.startTime),w?.forecast?.periods?.filter(x=>Date.parse(x.endTime)>Date.now()).map(x=>x.startTime)]);
+ if(menu.liveKey===key)return;menu.liveKey=key;
+ const p=menu.panels;
+ p.alerts.replaceChildren();const a=el('section','',p.alerts);a.className='rj574-card';el('h3','NWS weather alerts',a);rj574RenderAlerts(a,w);if(w)el('small','Feed checked '+rj574Time(new Date(w.at).toISOString()),a);el('small','Operational information only. NWS warnings and official local guidance take precedence.',a);rj574Link(a,'Official NWS alerts','https://www.weather.gov/alerts');
+ p.observations.replaceChildren();const o=el('section','',p.observations);o.className='rj574-card';el('h3','Current observations',o);rj574ObservationView(o,w);
+ for(const kind of ['hourly','weekly']){p[kind].replaceChildren();rj574Forecast(p[kind],w,kind);}
+
 }
 async function rj574Refresh(force=false){
  const s=rj574State,scope=rj574Scope();if(!scope)return;
@@ -1018,7 +1049,7 @@ function rj574View(){
  const scope=rj574Scope();if(!scope){rj574Reset();return;}
  if(rj574State.scope!==scope){rj574Reset();rj574State.scope=scope;}
  $('goWeather').hidden=!rj574Admin()&&!rj574State.config?.enabled;
- if(page!=='weather'){$('rj574Page').hidden=true;$('rj574Page').replaceChildren();}
+ if(page!=='weather'){const full=$('rj574Page');full.hidden=true;full.replaceChildren();delete full.rj583Menu;delete full.rj583Entry;}
  rj574Paint();void rj574Refresh();
 }
 function rj574Station(host,stationDB,secret,valid){
@@ -1040,7 +1071,7 @@ setInterval(()=>{if(!document.hidden&&rj574Allowed()){rj574Paint();void rj574Ref
 window.addEventListener('online',()=>{if(rj574Allowed())void rj574Refresh(true);});
 window.addEventListener('offline',()=>{if(rj574Allowed())rj574Paint();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rj574Allowed())void rj574Refresh();});
-if('serviceWorker' in navigator&&!location.hash.startsWith('#station='))navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.type==='rj574_weather'&&rj574Allowed())rj574Open();});
+if('serviceWorker' in navigator&&!location.hash.startsWith('#station='))navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.type==='rj574_weather'&&rj574Allowed())rj574Open('alerts');});
 
 // RC575 — officer-issued event certificates; snapshots are created and authorized server-side.
 function rj575Error(e){return ['PGRST202','42883','42P01'].includes(e?.code)?'Training certificate setup required. Run RC575.sql and reopen.':e?.message||String(e);}

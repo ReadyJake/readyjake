@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='584';
+const READYJAKE_UI_RELEASE='585';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -28,11 +28,11 @@ function rj571AppOpen(d,unit=null,target='apparatus',filter='all'){
  if(current!==d||!user||rj520Leaving)return;
  rj571AppState={scope:rj571Scope(d),unit,page:target,filter,search:''};page=target;view();window.scrollTo(0,0);return loadApparatus();
 }
-function rj571OpenInventory(d,mode='checks',unit=null,origin=null,asset=null){
+function rj571OpenInventory(d,mode='checks',unit=null,origin=null,asset=null,cabinet=undefined){
  if(current!==d||!user||rj520Leaving)return;
  inventoryDepartment=rj571Scope(d);inventorySection='all';rj567Mode=mode;rj567Unit=unit;
  rj571CheckState=null;rj571FocusAsset=asset&&mode!=='checks'?{scope:rj571Scope(d),id:asset}:null;
- if(mode==='checks'&&asset)rj571CheckState={scope:rj571Scope(d),unit,filter:'all',search:'',openId:asset};
+ if(mode==='checks'&&(asset||cabinet!==undefined))rj571CheckState={scope:rj571Scope(d),unit,filter:'all',search:'',openId:asset,cabinet};
  rj571Return=origin?{scope:rj571Scope(d),origin,from:'inventory'}:null;page='inventory';view();window.scrollTo(0,0);return loadInventory();
 }
 function rj571OpenMaintenance(d,unit=null,origin=null,order=null,asset=null,section='orders'){
@@ -44,8 +44,9 @@ function rj571OpenMaintenance(d,unit=null,origin=null,order=null,asset=null,sect
 function rj571BackLink(d,parent,from){
  const back=rj571Return;if(!rj571Matches(back,d)||back.from!==from)return;
  const label=back.origin.type==='command'?'‹ Readiness & action center':'‹ '+(back.origin.label||'Apparatus workspace');
- button(label,parent,()=>{if(current!==d||!rj571Matches(back,d))return;rj571Return=null;
+ button(label,parent,async()=>{if(current!==d||!rj571Matches(back,d))return;rj571Return=null;
   if(back.origin.type==='command')return rj513Open(d);
+  if(back.origin.type==='team'){await rj571AppOpen(d,back.origin.unit,back.origin.page||'apparatus');if(current===d)rj585Open(d,back.origin.apparatus,back.origin.section);return;}
   return rj571AppOpen(d,back.origin.unit,back.origin.page||'apparatus');
  }).className='rj-section-back';
 }
@@ -2077,11 +2078,24 @@ async function rj569Checks(d,parent,unit,valid){
   choices.push({key:'station',label:'Station / unassigned equipment',count:rows.filter(x=>!x.apparatus_id).length});
   rj567Grid(parent,choices,k=>rj567Go('checks',k));return;
  }
- const unitRows=rows.filter(x=>unit==='station'?!x.apparatus_id:x.apparatus_id===unit);
+ const allUnitRows=rows.filter(x=>unit==='station'?!x.apparatus_id:x.apparatus_id===unit);
  const label=unit==='station'?'Station / unassigned equipment':rj567RosterChoices(roster,rows,x=>x.apparatus_id,x=>x.apparatus_label).find(x=>x.key===unit)?.label||'Assigned apparatus';
  el('h3',label,parent);
  if(!rj571Matches(rj571CheckState,d)||rj571CheckState.unit!==unit)rj571CheckState={scope:rj571Scope(d),unit,filter:'all',search:''};
  const state=rj571CheckState;
+ const cabinets=rj585Cabinets(allUnitRows);
+ if(unit!=='station'){
+  if(state.openId&&state.cabinet!==null){const focus=allUnitRows.find(x=>x.id===state.openId);if(focus)state.cabinet=rj585CabinetKey(focus.location);}
+  if(state.cabinet===undefined){
+   el('p','Choose a cabinet / recorded equipment location, or check the entire apparatus.',parent);
+   rj567Grid(parent,[{key:null,label:'All apparatus equipment',count:allUnitRows.length},...cabinets],k=>{state.cabinet=k;state.filter='all';state.search='';return loadInventory();});return;
+  }
+  button('‹ Select another cabinet',parent,()=>{delete state.cabinet;state.filter='all';state.search='';state.openId=state.nextAfter=null;return loadInventory();}).className='rj-section-back';
+  if(state.cabinet!==null){const name=cabinets.find(c=>c.key===state.cabinet)?.label||(state.cabinet||'Location not assigned');el('h3',name,parent);
+   if(cabinets.some(c=>c.key===state.cabinet)){const box=el('details','',parent);el('summary','Optional cabinet QR label',box);rj585QR(box,d,{id:unit,unit_number:label},'rj585_cabinet',state.cabinet,name,valid);}
+  }
+ }
+ const unitRows=unit==='station'||state.cabinet===null?allUnitRows:allUnitRows.filter(x=>rj585CabinetKey(x.location)===state.cabinet);
  const checked=unitRows.filter(x=>rj571CheckedToday(x)).length,missing=unitRows.filter(x=>rj571CurrentCheck(x)&&!x.latest.present).length,issues=unitRows.filter(rj571Issue).length;
  const progress=el('div','',parent);progress.className='rj571-progress';
  el('strong',checked+' of '+unitRows.length+' checked today',progress);
@@ -2117,7 +2131,7 @@ async function rj569Checks(d,parent,unit,valid){
    if(['Needs repair','Out of service'].includes(x.condition)&&(!rj571CurrentCheck(x)||x.latest.condition!==x.condition))el('small','Inventory status: '+x.condition,b).className='rj569b-issue-note';
    if(x.latest)el('small',rj569Date(x.latest.checked_at),b);
   }
-  if(!found.length)el('p',unitRows.length?'No equipment matches this filter.':'No individual equipment to check here.',grid);
+  if(!found.length)el('p',unitRows.length?'No equipment matches this filter.':'No individual equipment recorded in this location. Select another cabinet if the location was renamed.',grid);
   if(state.anchorId){const anchor=tileMap.get(state.anchorId);state.anchorId=null;if(anchor){anchor.focus?.({preventScroll:true});anchor.scrollIntoView?.({block:'nearest'});}}
   if(state.openId||state.nextAfter){const report=state.report===true,requested=state.openId?unitRows.find(x=>x.id===state.openId):rj571NextUnchecked(unitRows,state.nextAfter);state.openId=state.nextAfter=null;state.report=false;
    if(requested){const tile=tileMap.get(requested.id);if(tile)open(requested,tile,report);else{state.filter='all';state.search='';filter.value='all';search.value='';state.openId=requested.id;state.report=report;render();}}
@@ -2302,7 +2316,7 @@ async function loadApparatus(){
   catch(e){if(operatorHost.isConnected)status.textContent='Qualifications unavailable: '+(e.message||e);}
  });}
  const recent=last(a);if(on('inspections')){el('p',recent?`Last inspection: ${new Date(recent.inspected_at).toLocaleString()} · ${recent.result} · ${due(a)?'Due / follow-up required':'Within interval'}`:'No inspection recorded',card).style.color=due(a)?'#e8b554':'#78dda1';if(recent){el('p',`Mileage: ${recent.mileage??'Unknown'} · Engine hours: ${recent.engine_hours??'Unknown'}`,card);for(const r of recent.results.filter(r=>r.status!=='pass'))el('p',`${r.label} · ${r.status==='fail'?'Deficiency':'N/A'}: ${r.note}`,card).style.color='#efaa77';}
- if(a.status!=='Retired')button('Start inspection',quick,()=>inspectionForm(a,checks.filter(c=>c.apparatus_id===a.id&&c.active),card)).className='rj571-primary';
+ if(a.status!=='Retired'){button('Shared team inspection',quick,()=>rj585Open(d,a)).className='rj571-primary';button('Start individual inspection',quick,async()=>{let active=false;try{active=!!(await query(db.rpc('rj585_read',{d,a:a.id,i:null})))?.session;}catch{}if(!valid()||!card.isConnected)return;if(active&&!confirm('A shared inspection is already open. Start a separate individual inspection anyway?'))return;inspectionForm(a,checks.filter(c=>c.apparatus_id===a.id&&c.active),card);});}
  const hist=el('details','',card);el('summary','Inspection history',hist);const historyLoad=button('Load inspection history',hist,async()=>{const rows=await query(db.from('rj_apparatus_inspections').select('*').eq('apparatus_id',a.id).order('inspected_at',{ascending:false}).limit(100));hist.querySelector('.history-results')?.remove();const out=el('div','',hist);out.className='history-results';for(const x of rows){const h=el('details','',out);el('summary',`${new Date(x.inspected_at).toLocaleString()} · ${x.result}`,h);el('p',`Inspector ID: ${x.inspected_by} · Mileage: ${x.mileage??'Unknown'} · Hours: ${x.engine_hours??'Unknown'}`,h);for(const r of x.results)el('p',`${r.label}: ${r.status}${r.note?' — '+r.note:''}`,h);if(x.notes)el('p',x.notes,h);}if(!rows.length)el('p','No inspections recorded.',out);});button('Inspection history',quick,()=>{hist.open=true;historyLoad.click();hist.scrollIntoView?.({block:'start'});});}
  if(manage){const admin=el('details','',card);el('summary','Apparatus Admin',admin);button('Edit apparatus / service status',admin,()=>apparatusForm(d,a,admin));if(on('inspections')){const panel=el('details','',admin);el('summary','Customize checklist',panel);const currentChecks=checks.filter(c=>c.apparatus_id===a.id);for(const c of currentChecks){const r=el('div','',panel);el('p',c.label+(c.active?'':' (archived)'),r);button(c.active?'Archive':'Restore',r,async()=>{await query(db.from('rj_apparatus_checks').update({active:!c.active}).eq('id',c.id));await loadApparatus()});button('Edit',r,async()=>{const label=prompt('Checklist item',c.label);if(label===null||!label.trim())return;await query(db.from('rj_apparatus_checks').update({label:label.trim()}).eq('id',c.id));await loadApparatus()});}
  const field=personnelField(panel,'New check (e.g. fuel level)');button('Add check',panel,async()=>{if(!field.value.trim())throw Error('Enter a checklist item');await query(db.from('rj_apparatus_checks').insert({department_id:d,apparatus_id:a.id,label:field.value.trim(),sort_order:Math.max(0,...currentChecks.map(c=>c.sort_order))+1}));await loadApparatus()});rj572TemplateControl(panel,d,a,currentChecks,valid);}
@@ -6736,12 +6750,12 @@ function rj572QRControl(d,a,host,valid){
  });
 }
 async function rj572OfferApparatus(){
- const u=new URL(location.href),d=u.searchParams.get('rj_apparatus_department'),a=u.searchParams.get('rj_apparatus');
+ const u=new URL(location.href),d=u.searchParams.get('rj_apparatus_department'),a=u.searchParams.get('rj_apparatus'),section=u.searchParams.get('rj585_section'),cabinet=u.searchParams.get('rj585_cabinet');
  if(!d&&!a)return false;
  const actor=user?.id,uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
- const consume=()=>{u.searchParams.delete('rj_apparatus_department');u.searchParams.delete('rj_apparatus');history.replaceState(null,'',u.href);};
+ const consume=()=>{u.searchParams.delete('rj_apparatus_department');u.searchParams.delete('rj_apparatus');u.searchParams.delete('rj585_section');u.searchParams.delete('rj585_cabinet');history.replaceState(null,'',u.href);};
  if(!actor)return false;
- if(!uuid.test(d||'')||!uuid.test(a||'')||!members.some(m=>m.department_id===d&&rj520Active(m,depts))){consume();notice('Apparatus workspace unavailable for your active memberships.');return true;}
+ if(!uuid.test(d||'')||!uuid.test(a||'')||(section!==null&&!uuid.test(section))||(cabinet!==null&&cabinet.length>300)||!members.some(m=>m.department_id===d&&rj520Active(m,depts))){consume();notice('Apparatus workspace unavailable for your active memberships.');return true;}
  if(current!==d){
   if(confirm('Switch to '+(depts.find(x=>x.id===d)?.name||'the apparatus department')+' to open this apparatus?')){try{rj520Switch(d);}catch(e){consume();notice(e.message||'Unable to switch departments.');}return true;}
   consume();return true;
@@ -6751,11 +6765,12 @@ async function rj572OfferApparatus(){
   const mods=await rj571Modules(d);
   if(current!==d||user?.id!==actor||rj520Leaving)return true;
   const target=mods.has('apparatus')?'apparatus':mods.has('inspections')?'inspections':null;
-  if(!target){notice('Apparatus workspace is disabled for this department.');return true;}
-  const unit=await query(db.from('rj_apparatus').select('id,status').eq('department_id',d).eq('id',a).maybeSingle());
+  if(!target&&cabinet===null){notice('Apparatus workspace is disabled for this department.');return true;}
+  const unit=await query(db.from('rj_apparatus').select('id,status,unit_number,name').eq('department_id',d).eq('id',a).maybeSingle());
   if(current!==d||user?.id!==actor||rj520Leaving)return true;
   if(!unit||unit.status==='Retired'){notice('Apparatus workspace not available.');return true;}
-  await rj571AppOpen(d,a,target);
+  if(cabinet!==null){if(!mods.has('inventory')){notice('Inventory module is disabled.');return true;}await rj571OpenInventory(d,'checks',a,target?{type:'apparatus',unit:a,label:unit.unit_number+' workspace',page:target}:null,null,rj585CabinetKey(cabinet));}
+  else{await rj571AppOpen(d,a,target);if(section&&mods.has('inspections')&&current===d&&user?.id===actor)rj585Open(d,unit,section);}
  }catch(e){if(current===d&&user?.id===actor&&!rj520Leaving)notice('Unable to open apparatus workspace. Open Apparatus & operations to retry.');}
  return true;
 }
@@ -7017,4 +7032,119 @@ async function rj576ReadinessSummary(host,d,valid){
   el('small','Development records are evidence only and do not change response-capability roles, credentials or apparatus qualification.',panel);
   button('Open member development ›',panel,()=>{if(valid())rj576Open(d);});
  }catch{/* Optional administrative module must not break readiness metrics. */}
+}
+
+// RC585 — shared section claims, cabinet selection and permanent optional QR links.
+function rj585CabinetKey(x){return String(x??'').trim().toLowerCase();}
+function rj585Cabinets(rows){
+ const m=new Map();for(const x of rows){const key=rj585CabinetKey(x.location);if(!m.has(key))m.set(key,{key,label:String(x.location||'').trim()||'Location not assigned',count:0});m.get(key).count++;}
+ return [...m.values()].sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
+}
+function rj585QR(host,d,a,param,value,label,valid){
+ const url=new URL(rj572ApparatusURL(d,a.id));url.searchParams.set(param,value);
+ const field=personnelField(host,'Permanent link',url.href);field.readOnly=true;
+ button('Copy link',host,async()=>{if(!valid())return;try{await navigator.clipboard.writeText(url.href);notice('Cabinet link copied.');}catch{field.focus();field.select();}});
+ const out=el('div','',host);
+ button('Generate printable QR',host,async()=>{if(!valid())return;out.replaceChildren();const status=el('p','Generating…',out);
+  try{const lib=await import('https://esm.sh/qrcode@1.5.4');const src=await (lib.default||lib).toDataURL(url.href,{width:500,margin:4,errorCorrectionLevel:'M'});if(!valid()||!out.isConnected)return;
+   out.replaceChildren();const box=el('div','',out);box.className='rj572-qr-label';el('strong',a.unit_number+' · '+label,box);const img=el('img','',box);img.src=src;img.alt='QR for '+label;const link=el('a','Download QR image',out);link.href=src;link.download='ReadyJake-'+(a.unit_number+'-'+label).replace(/[^a-z0-9_-]/gi,'-')+'-QR.png';
+  }catch{if(out.isConnected)status.textContent='QR generation unavailable; the direct link remains usable.';}
+ });
+}
+function rj585Open(d,a,preferred=null){
+ const actor=user?.id,originalPage=page;if(!actor||current!==d||rj520Leaving)return;
+ const ui=rj575Dialog('Shared inspection · '+(a.unit_number||a.name||'Apparatus'),()=>!rj520Leaving&&current===d&&user?.id===actor&&page===originalPage&&rj552Allowed(d));
+ ui.dlg.classList.add('rj585-dialog');const root=ui.body,status=el('p','Loading shared inspection…',root);status.setAttribute('role','status');
+ const body=el('div','',root);let data=null,tab='menu',selected=preferred,historyId=null,busy=false,ticket=0,inventory=false;
+ const valid=ui.valid, rpc=(name,args={})=>query(db.rpc('rj585_'+name,{d,a:a.id,...args}));
+ const ctl=(host,label,fn)=>button(label,host,async()=>{if(!valid()||busy)return;status.textContent='';try{await fn();}catch(e){if(valid())status.textContent=e?.code==='PGRST202'?'Shared inspection setup required. Apply RC585.sql first.':e.message||String(e);}});
+ const choose=(name,key=null)=>{tab=name;selected=key;render();};
+ const back=()=>{historyId=null;tab='menu';selected=null;void load(true);};
+ async function load(draw=true){
+  if(!valid()||busy)return;const n=++ticket;busy=true;
+  try{const x=await rpc('read',{i:historyId});if(!valid()||ticket!==n)return;data=x;status.textContent='';
+   if(preferred){const match=(x.runs||[]).find(r=>r.section_id===preferred);if(match){tab='section';selected=preferred;}else status.textContent='No open shared inspection for this section. Select a section after an officer starts one.';preferred=null;}
+   if(draw)render();
+  }catch(e){if(valid()){status.textContent=e?.code==='PGRST202'?'Shared inspections are not installed. Run RC585.sql and reopen.':e.message||String(e);if(tab==='menu')body.replaceChildren();ctl(body,'Retry',()=>load(true));}}
+  finally{busy=false;}
+ }
+ async function mutate(name,args,next='menu',key=null){if(!valid()||busy)return;busy=true;try{await rpc(name,args);}finally{busy=false;}if(!valid())return;tab=next;selected=key;historyId=null;await load(true);}
+ function statusText(r){return r.state==='submitted'?'Submitted':r.state==='claimed'?(r.claimed_by===actor?'Claimed by you':'Claimed by '+r.member_name):'Available';}
+ function results(host,r){for(const c of r.checks||[]){const ans=r.answers?.[c.id];const row=el('div','',host);row.className='line';el('strong',c.label,row);el('small',ans?({pass:'Pass',fail:'Deficiency',na:'N/A'}[ans.status]||'Unknown'):'Not submitted',row);if(ans?.note)el('p',ans.note,row);}}
+ function sectionAction(r,op,answer=null,reason=null,next='section'){return mutate('section_action',{i:data.session.id,s:r.section_id,op,expected:r.revision,answers:answer,reason},next,next==='section'?r.section_id:null);}
+ function cabinet(host,r){
+  if(!inventory)return;
+  ctl(host,'Open matching cabinet inventory ›',async()=>{
+   if(!confirm('Open the inventory recorded at location “'+r.label+'”? Unsaved checklist entries are not kept. Individual inventory observations are recorded separately.'))return;
+   const origin={type:'team',unit:a.id,label:'Shared inspection',page:originalPage,section:r.section_id,apparatus:{id:a.id,unit_number:a.unit_number,name:a.name}};
+   ui.close();await rj571OpenInventory(d,'checks',a.id,origin,null,rj585CabinetKey(r.label));
+  });
+ }
+ function render(){
+  if(!valid()||!data)return;body.replaceChildren();const session=data.session,runs=data.runs||[],manage=data.manage&&can(d,'equipment');
+  if(tab!=='menu')ctl(body,'‹ Shared inspection menu',back).className='rj-section-back';
+  if(tab==='menu'){
+   if(session?.state==='open'){
+    const submitted=runs.filter(r=>r.state==='submitted').length;el('h3',submitted+' of '+runs.length+' sections submitted',body);
+    const p=el('progress','',body);p.max=runs.length||1;p.value=submitted;el('small','Started '+new Date(session.started_at).toLocaleString()+' · select a cabinet or section; QR is optional.',body);
+    const grid=el('div','',body);grid.className='rj-section-menu';
+    for(const r of runs){const b=ctl(grid,'',()=>choose('section',r.section_id));b.className='rj585-section';b.dataset.tone=r.state==='submitted'?'good':r.state==='claimed'?'warning':'unknown';el('strong',r.label,b);el('small',statusText(r),b);el('small',r.checks.length+' checks',b);}
+    if(manage){const b=ctl(body,'Review & final sign-off ›',()=>choose('finish'));b.disabled=!runs.length||submitted!==runs.length;ctl(body,'Cancel shared inspection',async()=>{const why=prompt('Reason for cancelling this inspection (history will be kept)');if(why?.trim()&&confirm('Cancel this shared inspection without recording a completed inspection?'))await mutate('finish',{i:session.id,op:'cancel',n:why.trim()});});}
+   }else{el('p','No shared inspection currently open.',body);if(manage)ctl(body,'Start shared inspection',()=>mutate('start',{}));else el('small','An equipment officer starts the inspection. Refresh to join when it opens.',body);}
+   if(inventory)ctl(body,'Select cabinet for inventory checks ›',async()=>{ui.close();await rj571OpenInventory(d,'checks',a.id,{type:'apparatus',unit:a.id,label:a.unit_number+' workspace',page:originalPage});});
+   const grid=el('div','',body);grid.className='rj-section-menu';
+   if(manage&&!session)ctl(grid,'Configure cabinets / sections',async()=>{if(!data.sections.length)await mutate('config',{op:'initialize'},'configure');else choose('configure');});
+   if(data.sections.length)ctl(grid,'Optional section QR labels',()=>choose('qr'));
+   ctl(grid,'Shared inspection history',()=>choose('history'));ctl(grid,'Refresh',()=>load(true));return;
+  }
+  if(tab==='configure'){
+   if(!manage||session){el('p','Section configuration requires equipment permission and no open inspection.',body);return;}
+   el('h3','Configure cabinet and inspection sections',body);
+   el('small','Every active apparatus checklist item belongs to one section. Unassigned items stay in General inspection. Existing equipment locations are used independently for cabinet inventory.',body);
+   const name=personnelField(body,'New cabinet / section');name.maxLength=100;
+   ctl(body,'Add section',()=>{if(!name.value.trim())throw Error('Enter a section name');return mutate('config',{op:'add',label:name.value.trim()},'configure');});
+   for(const s of data.sections){const box=el('div','',body);box.className='line';el('strong',s.label,box);el('small',data.checks.filter(c=>c.section_id===s.id).length+' checklist items',box);
+    if(!s.is_general){ctl(box,'Rename',()=>{const v=prompt('Section name',s.label);if(v?.trim())return mutate('config',{op:'rename',s:s.id,label:v.trim()},'configure');});ctl(box,'Archive',()=>{if(confirm('Archive '+s.label+'? Its checks return to General inspection; existing history remains.'))return mutate('config',{op:'archive',s:s.id},'configure');});}
+   }
+   el('h3','Assign checklist items',body);
+   for(const c of data.checks){const box=el('div','',body);box.className='line';el('strong',c.label,box);const select=maintenanceSelect(box,'Cabinet / section',data.sections.map(s=>[s.id,s.label]),c.section_id||data.sections.find(s=>s.is_general)?.id);ctl(box,'Save assignment',()=>mutate('config',{op:'assign',c:c.id,s:select.value},'configure'));}
+   if(!data.checks.length)el('p','Create active checklist items under Apparatus Admin first.',body);return;
+  }
+  if(tab==='qr'){
+   el('h3','Optional permanent section labels',body);el('small','Scanning opens the same section as choosing its button. Sign-in is always required.',body);
+   for(const s of data.sections){const box=el('details','',body);el('summary',s.label,box);rj585QR(box,d,a,'rj585_section',s.id,s.label,valid);}return;
+  }
+  if(tab==='history'){
+   el('h3','Shared inspection history',body);for(const h of data.history||[]){ctl(body,h.state+' · '+new Date(h.started_at).toLocaleString(),async()=>{historyId=h.id;tab='record';await load(true);});}if(!data.history?.length)el('p','No previous shared inspections.',body);return;
+  }
+  if(tab==='record'){
+   el('h3',session?.state==='completed'?'Completed inspection':'Cancelled inspection',body);if(session?.close_note)el('p',session.close_note,body);
+   if(session?.inspection_id)el('small','Consolidated inspection record '+session.inspection_id,body);
+   for(const r of runs){const box=el('details','',body);el('summary',r.label+' · '+statusText(r),box);results(box,r);}return;
+  }
+  if(tab==='section'){
+   const r=runs.find(v=>v.section_id===selected);if(!r||session?.state!=='open'){el('p','Section no longer open. Return to the menu and refresh.',body);return;}
+   el('h3',r.label,body);el('p',statusText(r),body);
+   if(r.state==='pending'){cabinet(body,r);ctl(body,'Claim this section',()=>sectionAction(r,'claim'));return;}
+   if(r.state==='submitted'){results(body,r);if(manage)ctl(body,'Reopen section',()=>{const reason=prompt('Reason for reopening (previous results are retained in audit history)');if(reason?.trim())return sectionAction(r,'reset',null,reason.trim());});return;}
+   if(r.claimed_by!==actor){el('p','Another member is working on this section. Select another section.',body);if(manage)ctl(body,'Release member’s claim',()=>{const reason=prompt('Reason for releasing this claim');if(reason?.trim())return sectionAction(r,'reset',null,reason.trim());});return;}
+   cabinet(body,r);
+   el('small','Complete every item. Your results are saved on submission; unsaved entries exist only on this device.',body);
+   const fields=[];for(const c of r.checks){const box=el('section','',body);box.className='rj585-check';el('strong',c.label,box);const sel=maintenanceSelect(box,'Result',[['','Select result'],['pass','Pass'],['fail','Deficiency'],['na','N/A']],'');const notes=maintenanceNotes(box,'Notes (required for deficiency / N/A)');notes.maxLength=1000;fields.push({c,sel,notes});}
+   ctl(body,'Submit section',async()=>{const answers={};for(const f of fields){if(!f.sel.value||(['fail','na'].includes(f.sel.value)&&!f.notes.value.trim()))throw Error('Complete every check and explain deficiencies / N/A');answers[f.c.id]={status:f.sel.value,note:f.notes.value.trim()};}if(confirm('Submit '+r.label+' for officer review?'))await sectionAction(r,'submit',answers,null,'menu');});
+   ctl(body,'Release claim',()=>{if(confirm('Release this section? Unsaved answers will be discarded.'))return sectionAction(r,'release',null,null,'menu');});return;
+  }
+  if(tab==='finish'){
+   if(!manage||session?.state!=='open'||!runs.length||runs.some(r=>r.state!=='submitted')){el('p','Every section must be submitted before final sign-off.',body);return;}
+   const faults=runs.reduce((n,r)=>n+Object.values(r.answers||{}).filter(x=>x.status==='fail').length,0);
+   el('h3',faults+' recorded deficiencies · '+runs.length+' submitted sections',body);
+   for(const r of runs){const box=el('details','',body);el('summary',r.label+' · '+r.member_name,box);results(box,r);if(Object.values(r.answers||{}).some(x=>x.status!=='pass'))box.open=true;}
+   el('small','Review all sections. This records one completed historical inspection; it does not automatically release apparatus for service. Report urgent deficiencies according to procedure.',body);
+   const mi=personnelField(body,'Mileage (optional)','','number'),hrs=personnelField(body,'Engine hours (optional)','','number');mi.min=hrs.min='0';mi.step='1';hrs.step='0.1';const n=maintenanceNotes(body,'Officer notes');n.maxLength=2000;
+   const check=el('label','',body),ack=el('input','',check);ack.type='checkbox';check.append(document.createTextNode(' I reviewed the submitted sections and confirm the consolidated inspection record.'));
+   ctl(body,'Finalize one inspection',async()=>{if(!ack.checked)throw Error('Confirm officer review');if(!mi.checkValidity()||!hrs.checkValidity())throw Error('Enter valid mileage and hours');if(!confirm('Finalize this shared inspection?'))return;await mutate('finish',{i:session.id,op:'finalize',mi:mi.value===''?null:Number(mi.value),hrs:hrs.value===''?null:Number(hrs.value),n:n.value});if(valid()){notice('Consolidated inspection recorded.');void loadApparatus();}});return;
+  }
+ }
+ void rj571Modules(d).then(mods=>{if(valid()){inventory=mods.has('inventory');return load(true);}}).catch(()=>{if(valid())void load(true);});
+ const timer=setInterval(()=>{if(!valid()){clearInterval(timer);return;}if(tab==='menu'&&!busy&&!document.hidden)void load(true);},10000);
 }

@@ -2,7 +2,7 @@ function formatIdentity(name,rank,radio){return [rank&&!name.toLowerCase().start
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), notice=s=>{$('notice').textContent=s||''}, cfg=window.READYJAKE_CONFIG;
 // Reject mixed HTML/JS releases before initializing any dashboard or authentication handlers.
-const READYJAKE_UI_RELEASE='583';
+const READYJAKE_UI_RELEASE='584';
 if(document.querySelector('meta[name="readyjake-ui-release"]')?.content !== READYJAKE_UI_RELEASE){
  const message=document.getElementById('notice')||document.body.prepend(document.createElement('p'))||document.body.firstElementChild;
  message.textContent='ReadyJake release mismatch: HTML '+(document.querySelector('meta[name="readyjake-ui-release"]')?.content||'missing')+' / JavaScript '+READYJAKE_UI_RELEASE+'. Reload the current release.';
@@ -43,7 +43,7 @@ function rj571OpenMaintenance(d,unit=null,origin=null,order=null,asset=null,sect
 }
 function rj571BackLink(d,parent,from){
  const back=rj571Return;if(!rj571Matches(back,d)||back.from!==from)return;
- const label=back.origin.type==='command'?'‹ Officer’s Dashboard':'‹ '+(back.origin.label||'Apparatus workspace');
+ const label=back.origin.type==='command'?'‹ Readiness & action center':'‹ '+(back.origin.label||'Apparatus workspace');
  button(label,parent,()=>{if(current!==d||!rj571Matches(back,d))return;rj571Return=null;
   if(back.origin.type==='command')return rj513Open(d);
   return rj571AppOpen(d,back.origin.unit,back.origin.page||'apparatus');
@@ -801,7 +801,7 @@ function rj519AdminPanel(parent,id){
 
 function view(){rj519Scope();rj528tScope();const imports=$('importsPage');const importAllowed=page==='imports'&&rj518IsAdmin(current);imports.hidden=!importAllowed;if(!importAllowed||imports.dataset.department!==current||imports.dataset.actor!==user?.id){$('importsBody').replaceChildren();if(page==='imports'&&(imports.dataset.department&&imports.dataset.department!==current||!importAllowed)){page='home';imports.hidden=true;}}const reports=$('reportsPage');if(page!=='reports'||reports.dataset.department!==current||reports.dataset.actor!==user?.id)$('reportsBody').replaceChildren();reports.dataset.department=current||'';reports.dataset.actor=user?.id||'';const readiness=$('readinessPage');readiness.hidden=page!=='readiness'||!rj514Allowed(current);if(readiness.hidden||readiness.dataset.department!==current||readiness.dataset.actor!==user?.id)$('readinessBody').replaceChildren();const command=$('commandPage');command.hidden=page!=='command'||!rj513Officer(current);if(command.hidden||command.dataset.department!==current||command.dataset.actor!==user?.id)$('commandBody').replaceChildren();rjCloseClinicalWindow();$('burnPermitsPage').hidden=page!=='burnPermits';$('qualificationReviewPage').hidden=page!=='qualificationReview'||!current||!can(current,'qualifications');$('goQualificationReview').hidden=!current||!can(current,'qualifications');if(typeof activeChat!=='undefined'&&activeChat&&!chatValid(activeChat))closeChat(false);$('networkPage').hidden=page!=='network';renderMemberSetup();$('stationMessagePage').hidden=page!=='stationMessage';$('callsPage').hidden=page!=='calls';$('analyticsPage').hidden=page!=='analytics'||!current||!can(current,'attendance');for(const [id,p] of [['goHome','home'],['goProfile','profile'],['goAdmin','admin'],['goMessages','communications'],['goCalendar','training'],['goResponseAvailability','availability']]){if(page===p)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current')}for(const k of ['communications','documents','reports','treasurer','minutes'])$(k+'Page').hidden=page!==k;$('maintenancePage').hidden=page!=='maintenance';$('apparatusPage').hidden=!['apparatus','inspections'].includes(page);$('inventory').hidden=page!=='inventory';$('electronicsPage').hidden=page!=='electronics';let admin=members.some(m=>m.department_id===current&&m.status==='active'&&m.role==='admin');$('personnel').hidden=page!=='personnel';$('attendance').hidden=page!=='attendance';$('training').hidden=!['training','records'].includes(page);$('goAdmin').hidden=!admin;$('personal').hidden=page!=='profile';$('memberProfilePage').hidden=page!=='memberProfile';$('accountName').hidden=true;$('founder').hidden=page!=='founder'||!founder;$('dashboard').hidden=!current||!['home','admin'].includes(page);$('dashboard').dataset.rj561Home=String(page==='home');$('deptTitle').hidden=page==='home';$('admin').hidden=page!=='admin'||!admin;$('moduleList').hidden=page!=='admin'||!admin;$('tiles').hidden=page!=='home';if(rjSectionStates)for(const st of rjSectionStates.values())rjRenderSections(st);rj552View();$('rj553Page').hidden=page!=='intelligence'||!rj553Allowed(current);if($('rj553Page').hidden)$('rj553Body').replaceChildren();rj574View();}
 async function loadApplications(full=page==='founder'&&founder){const actor=user?.id;if(!actor)return;let req=db.from('department_applications').select('*').order('created_at',{ascending:false});if(!full)req=req.eq('applicant',actor);let rows=await query(req);if(rj520Leaving||user?.id!==actor)return;let mine=clear('myApplications'),all=clear('applications');if(full&&founder){rj523FounderPanel(all);rj522FounderPanel(all);rj520FounderHealth(all);renderCostPanel(all);rj519FounderPanel(all);await rjListenerPanel(all);try{await renderFounderDirectory(all)}catch(e){el('p','Member management unavailable: '+e.message,all)}let lifecycle=el('details','',all);el('summary','Department lifecycle',lifecycle);for(const d of await query(db.rpc('rj_founder_departments'))){let row=el('div',d.name+' · '+d.state+(d.archived_at?' · Archived':' · Active'),lifecycle);button(d.archived_at?'Restore department':'Archive department',row,async()=>{if(!confirm((d.archived_at?'Restore ':'Archive ')+d.name+'? Historical records remain stored.'))return;await query(db.rpc('rj_archive_department',{d:d.id,a:!d.archived_at}));await refresh()});button('Permanently delete empty test department',row,async()=>{const name=prompt('This permanently removes the department setup, not personal accounts. Only empty founder-created test departments qualify. Type the exact department name:');if(name!==d.name)return;await query(db.rpc('rj_delete_test_department',{d:d.id,confirmation:name}));await refresh();notice('Test department deleted.');}).classList.add('secondary')}let districtBox=el('details','',all);el('summary','District coordination',districtBox);el('p','Assign matching district identifiers only after verifying department affiliation. Use a state-prefixed code, for example VT-DISTRICT-1.',districtBox);for(const d of depts){let row=el('div',d.name+' · '+(d.district_key||'No district'),districtBox);button('Set district',row,async()=>{let k=prompt('Verified district identifier (blank removes)',d.district_key||'');if(k===null)return;await query(db.rpc('rj_set_district',{d:d.id,k:k.trim()||null}));await refresh()})}}for(let a of rows){let label=a.name+' · '+a.state+' · '+a.agency_type+' · '+a.status;if(a.applicant===actor)el('p',label,mine);if(full&&founder){let r=el('div',label,all);r.className='line';el('p','Applicant ID: '+a.applicant,r);if(a.status==='pending')for(let approve of [true,false])button(approve?'Approve verified agency':'Deny',r,async()=>{if(!confirm(approve?'Confirm independent verification of agency and applicant authority?':'Deny this application?'))return;await query(db.rpc('rj_review_application',{a:a.id,approve}));await refresh()})}}}
-async function dashboard(){if(rj520Leaving)return;const actor=user?.id,request=(dashboard.request||0)+1;dashboard.request=request;if(page==='qualificationReview')page='home';void refreshApprovalCounts();let id=current, m=members.find(x=>x.department_id===id&&rj520Active(x,depts));const valid=()=>!rj520Leaving&&dashboard.request===request&&user?.id===actor&&current===id;view();$('goMessages').hidden=true;$('goCalendar').hidden=true;$('messageCount').hidden=true;if($('newMessageCount'))$('newMessageCount').hidden=true;if($('replyCount'))$('replyCount').hidden=true;$('setupAssistant').hidden=true;$('stationControls').hidden=true;clear('stationControls');clear('tiles');clear('moduleList');clear('deptCode');clear('ranks');clear('types');clear('roster');$('deptTitle').textContent='';if(!m)return;let d=depts.find(x=>x.id===id);$('deptTitle').textContent=d.name;void rj519Load(id);let admin=m.role==='admin';view();let mods=await query(db.from('modules').select('*').eq('department_id',id));if(!valid())return;$('goMessages').hidden=false;$('goCalendar').hidden=!mods.some(x=>['training_calendar','district_calendar','attendance'].includes(x.module)&&x.enabled);void refreshMessageBell();let list=clear('moduleList'),tiles=clear('tiles');const groups=[['comms','Communications',['communications']],['calendar','Attendance',['attendance']],['personnel','Personnel & training',['personnel','training_records']],['equipment','Equipment & inventory',['inventory','expiration_tracking']],['field','Field Operations',['calls']],['operations','Apparatus & operations',['apparatus','inspections','maintenance','preplans']],['admin','Documents, reporting & analytics',['documents','reports','treasurer','minutes']]];const implemented=new Set(['training_calendar','training_records','attendance','personnel','district_calendar','inventory','apparatus','inspections','maintenance','communications','documents','reports','calls','treasurer','minutes']);const enabled=k=>mods.some(x=>x.module===k&&x.enabled);const target={};const showAnalytics=enabled('calls')&&can(id,'attendance');let analyticsGrid=null;for(const [g,title,keys] of groups){const visible=keys.filter(k=>implemented.has(k)&&enabled(k)&&(k!=='district_calendar'||!enabled('training_calendar')));if(g==='field'||g==='personnel'||visible.length||(g==='admin'&&showAnalytics)||(g==='comms'&&(can(id,'network')||(can(id,'station')&&enabled('calls'))))){const section=el('div','',tiles);section.className='tile-group';section.dataset.rj572Group=g;el('h3',title,section);const grid=el('div','',section);grid.className='tile-grid';if(g==='admin')analyticsGrid=grid;if(g==='field'){const permit=button('Burn Permits',grid,()=>openBurnPermits());permit.className='group-field';permit.dataset.group='field';permit.dataset.icon='permit';if(enabled('calls')&&can(id,'attendance')){const reportsTile=button('Fire Service Reports',grid,()=>rj528tOpen(id));reportsTile.className='group-field';reportsTile.dataset.group='field';reportsTile.dataset.icon='customerReports';}}if(g==='equipment'&&enabled('inventory')){const b=button('Communications & Electronics',grid,openElectronics);b.className='group-comms';b.dataset.group='comms';b.dataset.icon='communications';}if(g==='personnel'){const b=button('Member profile',grid,async()=>{page='memberProfile';view();window.scrollTo(0,0);await loadMemberProfile()});b.className='group-personnel';b.dataset.group='personnel';b.dataset.icon='profile';if(enabled('training_records')){const dev=button('Member development',grid,()=>rj576Open(id));dev.className='group-personnel';dev.dataset.group='personnel';dev.dataset.icon='development';}}if(g==='comms'&&can(id,'network')){const b=button('Officer Network',grid,openNetwork);b.className='group-comms';b.dataset.group='comms';b.dataset.icon='communications'}if(g==='comms'&&can(id,'station')&&enabled('calls')){const b=button('Station messaging',grid,()=>openStationMessaging());b.className='group-comms';b.dataset.group='comms';b.dataset.icon='communications'}for(const k of visible)target[k]=[grid,g]}}for(let [key,label] of Object.entries(labels)){let on=mods.some(x=>x.module===key&&x.enabled);if(target[key]){const tile=button((['training_calendar','district_calendar'].includes(key)?'Calendar':label),target[key][0],async()=>{if(key==='calls'){page=key;view();await loadCalls()}else if(['communications','documents','reports','treasurer','minutes'].includes(key)){page=key;view();await loadOfficeModule(key)}else if(key==='maintenance'){rj571Return=null;rj571MaintenanceState=null;page=key;view();await loadMaintenance()}else if(key==='apparatus'||key==='inspections'){rj571AppState=null;page=key;view();await loadApparatus()}else if(key==='inventory'){rj571Return=null;rj571CheckState=null;page='inventory';view();rj567Mode='departments';rj567Unit=null;inventorySection='all';await loadInventory()}else if(key==='attendance'){rj573AttendanceState.selected=null;page='attendance';view();await loadAttendance()}else if(key==='district_calendar'){page='training';view();await loadTraining()}else if(key==='training_calendar'||key==='training_records'){page=key==='training_calendar'?'training':'records';view();await loadTraining()}else if(key==='personnel'){page='personnel';view();await loadPersonnel()}else notice('Operational module is planned for a future release.')});tile.className='group-'+target[key][1];tile.dataset.group=target[key][1];tile.dataset.icon=key;}if(admin){let row=el('label','',list),c=document.createElement('input');c.type='checkbox';c.checked=on;row.append(c,document.createTextNode(label+(implemented.has(key)?'':' (planned)')));c.onchange=wrap(async()=>{try{await query(db.from('modules').upsert({department_id:id,module:key,enabled:c.checked}));await dashboard();}catch(e){c.checked=!c.checked;throw e}})}else if(on)el('div',label,list)}if(showAnalytics&&analyticsGrid){const analyticsTile=button('Incident Analytics',analyticsGrid,async()=>{if(current!==id||!can(id,'attendance'))return;page='analytics';view();window.scrollTo(0,0);await loadIncidentAnalytics();});analyticsTile.className='group-admin';analyticsTile.dataset.group='admin';analyticsTile.dataset.icon='analytics';}rj571DashboardQuick(tiles,id,enabled,valid);rj503CompactDashboard(tiles,id,enabled,valid);void eventAutoReminder(id,tiles);if(rj513Officer(id)){const command=button('Officer’s Dashboard ›',tiles,()=>rj513Open(id));command.className='rj513-launch group-admin';tiles.prepend(command);}void rj505DashboardAlerts(id,tiles);if(!admin||page!=='admin')return;const reminderAdmin=el('div','',list);button('Automatic reminders',reminderAdmin,()=>rj512Settings(id,reminderAdmin));button('Training certificate branding',reminderAdmin,()=>rj575BrandDialog(id));const station= $('stationControls');station.hidden=false;el('h3','Station Dashboard',station);if(enabled('calls')){const b=button('Manage station displays',station,()=>stationAdmin(id,station));b.className='station-admin-button';el('p','Register shared screens, copy private links and publish station announcements.',station).className='muted';}else el('p','Enable Emergency Call Attendance to use station displays.',station);let codeBox=clear('deptCode');let codeInput=el('input','',codeBox);codeInput.value=d.code||'';codeInput.placeholder='Department code (e.g. WVFR)';codeInput.maxLength=12;button('Save department code',codeBox,async()=>{let c=codeInput.value.trim().toUpperCase();if(!/^[A-Z0-9-]{2,12}$/.test(c))throw Error('Use 2–12 letters, numbers or hyphens');await query(db.rpc('rj_set_department_code',{d:id,c}));await refresh()});button('Archive this department',codeBox,async()=>{if(prompt('This suspends access for everyone. Type ARCHIVE to confirm.')!=='ARCHIVE')return;await query(db.rpc('rj_archive_department',{d:id,a:true}));page='profile';await refresh()});let ranks=await query(db.from('ranks').select('*').eq('department_id',id).order('sort_order')),types=await query(db.from('cert_types').select('*').eq('department_id',id).order('name'));if(!valid())return;for(let [target,rows,table] of [['ranks',ranks,'ranks'],['types',types,'cert_types']]){let p=clear(target);for(let x of rows){let row=el('div',x.name+(x.archived?' (archived)':''),p);row.className='line';button('Rename',row,async()=>{let n=prompt('New name',x.name)?.trim();if(n){await query(db.from(table).update({name:n}).eq('id',x.id).eq('department_id',id));await dashboard()}});if(table==='ranks')button('Set order',row,async()=>{let n=prompt('Rank order (integer)',String(x.sort_order));if(n!==null&&n.trim()&&Number.isInteger(Number(n))){await query(db.from(table).update({sort_order:Number(n)}).eq('id',x.id).eq('department_id',id));await dashboard()}});button(x.archived?'Restore':'Archive',row,async()=>{await query(db.from(table).update({archived:!x.archived}).eq('id',x.id).eq('department_id',id));await dashboard()})}}let roster=await query(db.from('memberships').select('*,profiles(display_name)').eq('department_id',id));const managed=await rj511ManagedMap(id);if(!valid())return;let p=clear('roster');rj511AddControl(p,id,ranks);const directory=el('div','',p);rjMemberDirectory(directory,roster.map(x=>({...x,managed:managed.get(x.user_id),display_name:x.profiles?.display_name||x.user_id,rank_name:ranks.find(r=>r.id===x.rank_id)?.name||''})),`admin:${id}`,async(x,row)=>{
+async function dashboard(){if(rj520Leaving)return;const actor=user?.id,request=(dashboard.request||0)+1;dashboard.request=request;if(page==='qualificationReview')page='home';void refreshApprovalCounts();let id=current, m=members.find(x=>x.department_id===id&&rj520Active(x,depts));const valid=()=>!rj520Leaving&&dashboard.request===request&&user?.id===actor&&current===id;view();$('goMessages').hidden=true;$('goCalendar').hidden=true;$('messageCount').hidden=true;if($('newMessageCount'))$('newMessageCount').hidden=true;if($('replyCount'))$('replyCount').hidden=true;$('setupAssistant').hidden=true;$('stationControls').hidden=true;clear('stationControls');clear('tiles');clear('moduleList');clear('deptCode');clear('ranks');clear('types');clear('roster');$('deptTitle').textContent='';if(!m)return;let d=depts.find(x=>x.id===id);$('deptTitle').textContent=d.name;void rj519Load(id);let admin=m.role==='admin';view();let mods=await query(db.from('modules').select('*').eq('department_id',id));if(!valid())return;$('goMessages').hidden=false;$('goCalendar').hidden=!mods.some(x=>['training_calendar','district_calendar','attendance'].includes(x.module)&&x.enabled);void refreshMessageBell();let list=clear('moduleList'),tiles=clear('tiles');const groups=[['comms','Communications',['communications']],['calendar','Attendance',['attendance']],['personnel','Personnel & training',['personnel','training_records']],['equipment','Equipment & inventory',['inventory','expiration_tracking']],['field','Field Operations',['calls']],['operations','Apparatus & operations',['apparatus','inspections','maintenance','preplans']],['admin','Documents, reporting & analytics',['documents','reports','treasurer','minutes']]];const implemented=new Set(['training_calendar','training_records','attendance','personnel','district_calendar','inventory','apparatus','inspections','maintenance','communications','documents','reports','calls','treasurer','minutes']);const enabled=k=>mods.some(x=>x.module===k&&x.enabled);const target={};const showAnalytics=enabled('calls')&&can(id,'attendance');let analyticsGrid=null;for(const [g,title,keys] of groups){const visible=keys.filter(k=>implemented.has(k)&&enabled(k)&&(k!=='district_calendar'||!enabled('training_calendar')));if(g==='field'||g==='personnel'||visible.length||(g==='admin'&&showAnalytics)||(g==='comms'&&(can(id,'network')||(can(id,'station')&&enabled('calls'))))){const section=el('div','',tiles);section.className='tile-group';section.dataset.rj572Group=g;el('h3',title,section);const grid=el('div','',section);grid.className='tile-grid';if(g==='admin')analyticsGrid=grid;if(g==='field'){const permit=button('Burn Permits',grid,()=>openBurnPermits());permit.className='group-field';permit.dataset.group='field';permit.dataset.icon='permit';if(enabled('calls')&&can(id,'attendance')){const reportsTile=button('Fire Service Reports',grid,()=>rj528tOpen(id));reportsTile.className='group-field';reportsTile.dataset.group='field';reportsTile.dataset.icon='customerReports';}}if(g==='equipment'&&enabled('inventory')){const b=button('Communications & Electronics',grid,openElectronics);b.className='group-comms';b.dataset.group='comms';b.dataset.icon='communications';}if(g==='personnel'){const b=button('Member profile',grid,async()=>{page='memberProfile';view();window.scrollTo(0,0);await loadMemberProfile()});b.className='group-personnel';b.dataset.group='personnel';b.dataset.icon='profile';if(enabled('training_records')){const dev=button('Member development',grid,()=>rj576Open(id));dev.className='group-personnel';dev.dataset.group='personnel';dev.dataset.icon='development';}}if(g==='comms'&&can(id,'network')){const b=button('Officer Network',grid,openNetwork);b.className='group-comms';b.dataset.group='comms';b.dataset.icon='communications'}if(g==='comms'&&can(id,'station')&&enabled('calls')){const b=button('Station messaging',grid,()=>openStationMessaging());b.className='group-comms';b.dataset.group='comms';b.dataset.icon='communications'}for(const k of visible)target[k]=[grid,g]}}for(let [key,label] of Object.entries(labels)){let on=mods.some(x=>x.module===key&&x.enabled);if(target[key]){const tile=button((['training_calendar','district_calendar'].includes(key)?'Calendar':label),target[key][0],async()=>{if(key==='calls'){page=key;view();await loadCalls()}else if(['communications','documents','reports','treasurer','minutes'].includes(key)){page=key;view();await loadOfficeModule(key)}else if(key==='maintenance'){rj571Return=null;rj571MaintenanceState=null;page=key;view();await loadMaintenance()}else if(key==='apparatus'||key==='inspections'){rj571AppState=null;page=key;view();await loadApparatus()}else if(key==='inventory'){rj571Return=null;rj571CheckState=null;page='inventory';view();rj567Mode='departments';rj567Unit=null;inventorySection='all';await loadInventory()}else if(key==='attendance'){rj573AttendanceState.selected=null;page='attendance';view();await loadAttendance()}else if(key==='district_calendar'){page='training';view();await loadTraining()}else if(key==='training_calendar'||key==='training_records'){page=key==='training_calendar'?'training':'records';view();await loadTraining()}else if(key==='personnel'){page='personnel';view();await loadPersonnel()}else notice('Operational module is planned for a future release.')});tile.className='group-'+target[key][1];tile.dataset.group=target[key][1];tile.dataset.icon=key;}if(admin){let row=el('label','',list),c=document.createElement('input');c.type='checkbox';c.checked=on;row.append(c,document.createTextNode(label+(implemented.has(key)?'':' (planned)')));c.onchange=wrap(async()=>{try{await query(db.from('modules').upsert({department_id:id,module:key,enabled:c.checked}));await dashboard();}catch(e){c.checked=!c.checked;throw e}})}else if(on)el('div',label,list)}if(showAnalytics&&analyticsGrid){const analyticsTile=button('Incident Analytics',analyticsGrid,async()=>{if(current!==id||!can(id,'attendance'))return;page='analytics';view();window.scrollTo(0,0);await loadIncidentAnalytics();});analyticsTile.className='group-admin';analyticsTile.dataset.group='admin';analyticsTile.dataset.icon='analytics';}rj571DashboardQuick(tiles,id,enabled,valid);rj503CompactDashboard(tiles,id,enabled,valid);void eventAutoReminder(id,tiles);if(rj513Officer(id)){const command=button('Department Readiness & Action Center ›',tiles,()=>rj513Open(id));command.className='rj513-launch group-admin';tiles.prepend(command);}void rj505DashboardAlerts(id,tiles);if(!admin||page!=='admin')return;const reminderAdmin=el('div','',list);button('Automatic reminders',reminderAdmin,()=>rj512Settings(id,reminderAdmin));button('Training certificate branding',reminderAdmin,()=>rj575BrandDialog(id));const station= $('stationControls');station.hidden=false;el('h3','Station Dashboard',station);if(enabled('calls')){const b=button('Manage station displays',station,()=>stationAdmin(id,station));b.className='station-admin-button';el('p','Register shared screens, copy private links and publish station announcements.',station).className='muted';}else el('p','Enable Emergency Call Attendance to use station displays.',station);let codeBox=clear('deptCode');let codeInput=el('input','',codeBox);codeInput.value=d.code||'';codeInput.placeholder='Department code (e.g. WVFR)';codeInput.maxLength=12;button('Save department code',codeBox,async()=>{let c=codeInput.value.trim().toUpperCase();if(!/^[A-Z0-9-]{2,12}$/.test(c))throw Error('Use 2–12 letters, numbers or hyphens');await query(db.rpc('rj_set_department_code',{d:id,c}));await refresh()});button('Archive this department',codeBox,async()=>{if(prompt('This suspends access for everyone. Type ARCHIVE to confirm.')!=='ARCHIVE')return;await query(db.rpc('rj_archive_department',{d:id,a:true}));page='profile';await refresh()});let ranks=await query(db.from('ranks').select('*').eq('department_id',id).order('sort_order')),types=await query(db.from('cert_types').select('*').eq('department_id',id).order('name'));if(!valid())return;for(let [target,rows,table] of [['ranks',ranks,'ranks'],['types',types,'cert_types']]){let p=clear(target);for(let x of rows){let row=el('div',x.name+(x.archived?' (archived)':''),p);row.className='line';button('Rename',row,async()=>{let n=prompt('New name',x.name)?.trim();if(n){await query(db.from(table).update({name:n}).eq('id',x.id).eq('department_id',id));await dashboard()}});if(table==='ranks')button('Set order',row,async()=>{let n=prompt('Rank order (integer)',String(x.sort_order));if(n!==null&&n.trim()&&Number.isInteger(Number(n))){await query(db.from(table).update({sort_order:Number(n)}).eq('id',x.id).eq('department_id',id));await dashboard()}});button(x.archived?'Restore':'Archive',row,async()=>{await query(db.from(table).update({archived:!x.archived}).eq('id',x.id).eq('department_id',id));await dashboard()})}}let roster=await query(db.from('memberships').select('*,profiles(display_name)').eq('department_id',id));const managed=await rj511ManagedMap(id);if(!valid())return;let p=clear('roster');rj511AddControl(p,id,ranks);const directory=el('div','',p);rjMemberDirectory(directory,roster.map(x=>({...x,managed:managed.get(x.user_id),display_name:x.profiles?.display_name||x.user_id,rank_name:ranks.find(r=>r.id===x.rank_id)?.name||''})),`admin:${id}`,async(x,row)=>{
  const sections=[];
  if(x.managed)sections.push(['Contact & managed member details',host=>rj511EditControl(host,id,x,()=>dashboard())]);
  else if(x.status==='active')sections.push(['Prior managed member record',host=>rj539RegisteredContact(host,id,x)]);
@@ -4670,7 +4670,7 @@ function rj503BulkAttendance(host,event,roster,records,checkins,selfTraining=fal
 // RC505: persistent department readiness notices; no automatic clearance.
 
 function rj505RenderAlerts(host,items){if(!Array.isArray(items)){el('p','Readiness alerts unavailable — confirm conditions directly.',host).className='rj505-warning';return;}if(!items.length)return;const box=el('div','',host);box.className='rj505-alerts';el('h3','Apparatus readiness alerts',box);for(const a of items){const row=el('div','',box);row.className='rj505-warning'+(a.kind==='out_of_service'?' rj505-red':'');el('strong',a.unit+' · '+a.name+' — '+(rj505Labels[a.kind]||a.kind),row);if(a.kind==='chains')el('p','Check actual road conditions. Remove chains before responding on dry pavement per department procedures.',row);if(a.note)el('p',a.note,row);if(a.changed_at)el('small','Recorded '+new Date(a.changed_at).toLocaleString(),row);}}
-async function rj505DashboardAlerts(d,tiles){const actor=user?.id;const panel=el('div','',tiles);panel.className='rj505-dashboard';tiles.prepend(panel);const valid=()=>panel.isConnected&&current===d&&user?.id===actor;let busy=false;const refresh=async()=>{if(!valid()||busy)return;busy=true;try{const items=await query(db.rpc('rj_readiness_feed',{d}));if(!valid())return;panel.replaceChildren();panel.hidden=false;rj505RenderAlerts(panel,items);panel.hidden=Array.isArray(items)&&!items.length;}catch{if(valid()){panel.replaceChildren();panel.hidden=false;rj505RenderAlerts(panel,null);}}finally{busy=false;}};await refresh();if(!valid())return;const timer=setInterval(()=>{if(!valid()){clearInterval(timer);return;}if(page==='home'&&!document.hidden)void refresh();},10000);}
+async function rj505DashboardAlerts(d,tiles){const actor=user?.id;const panel=el('div','',tiles);panel.className='rj505-dashboard';tiles.prepend(panel);const valid=()=>panel.isConnected&&current===d&&user?.id===actor;let busy=false;const refresh=async()=>{if(!valid()||busy)return;busy=true;try{const items=await query(db.rpc('rj_readiness_feed',{d}));if(!valid())return;panel.replaceChildren();panel.hidden=false;rj505RenderAlerts(panel,items);panel.hidden=Array.isArray(items)&&!items.length;}catch{if(valid()){panel.replaceChildren();panel.hidden=false;rj505RenderAlerts(panel,null);}}finally{busy=false;}};await refresh();if(!valid())return;const timer=setInterval(()=>{if(!valid()){clearInterval(timer);if(inScope())void rj513Load(d);return;}if(page==='home'&&!document.hidden)void refresh();},10000);}
 
 function rj505UnitAlerts(card,a,d,items,manage){if(a.status==='Retired')return;const active=items.filter(x=>x.apparatus_id===a.id);rj505RenderAlerts(card,active);if(!manage)return;const panel=el('details','',card);el('summary','Readiness alerts / tire chains',panel);for(const k of ['chains','water','equipment','restricted']){const item=active.find(x=>x.kind===k);const b=button(item?'Clear: '+rj505Labels[k]:'Set: '+rj505Labels[k],panel,async()=>{if(current!==d)throw Error('Department changed');let n='';if(item){if(!confirm('Confirm this condition has been physically cleared?'))return;}else{n=prompt('Optional readiness note (500 characters maximum)','');if(n===null)return;}await query(db.rpc('rj_readiness_set',{d,a:a.id,k,enabled:!item,n}));await loadApparatus();});b.className=item?'rj505-active':'secondary';}}
 
@@ -4779,7 +4779,7 @@ async function rj512Inbox(d,parent){
 
 // RC513: read-only, permission-scoped department command dashboard.
 function rj513Officer(d){
- return !!d&&!!user&&members.some(m=>m.department_id===d&&m.status==='active'&&
+ return !!d&&!!user&&members.some(m=>m.department_id===d&&rj520Active(m,depts)&&
   (m.role==='admin'||officerPermissions.some(p=>p.department_id===d)));
 }
 async function rj513Open(d){
@@ -4792,7 +4792,7 @@ async function rj571Related(table,key,ids,columns='*',filter=q=>q){
  const out=[];for(let i=0;i<ids.length;i+=100){const group=ids.slice(i,i+100);out.push(...await rj571ReadAll(()=>filter(db.from(table).select(columns).in(key,group)).order(key).order('user_id')));}return out;
 }
 async function rj571OfficerQueue(d,kind,label,host,valid,go){
- const needed={manual:'training',hosted:'training',calls:'attendance',expired:'qualifications',overdue:'equipment',replacement:'equipment',equipmentInspection:'equipment',maintenance:'equipment',defects:'equipment'}[kind];
+ const needed={manual:'training',hosted:'training',calls:'attendance',expired:'qualifications',overdue:'equipment',replacement:'equipment',equipmentInspection:'equipment',maintenance:'equipment',defects:'equipment',inspections:'equipment'}[kind];
  if(!valid()||(needed&&!can(d,needed)))return;
  host.replaceChildren();const panel=el('section','',host);panel.className='rj571-queue';
  const live=()=>valid()&&panel.isConnected&&(!needed||can(d,needed));
@@ -4808,7 +4808,7 @@ async function rj571OfficerQueue(d,kind,label,host,valid,go){
    if(!live())return;
    for(const r of pending){count++;const c=card(r.title,[roster.find(x=>x.user_id===r.user_id)?.profiles?.display_name||'Former member',r.provider,r.completed_on,durationText(r.minutes)].filter(Boolean).join(' · '));if(r.description)el('p',r.description,c);evidencePanel('training',r,c);
     if(r.user_id===user.id&&!self){el('p','Another administrator must review your record.',c);continue;}
-    for(const yes of [true,false])button(yes?'Verify':'Deny',c,async()=>{if(!live())return;const note=prompt('Review note (optional)','');if(note===null)return;await query(db.rpc('rj532_review',{x:r.id,decision:yes,note}));if(live())await rj513Load(d);});
+    for(const yes of [true,false])button(yes?'Verify':'Deny',c,async()=>{if(!live())return;const note=prompt('Review note (optional)','');if(note===null)return;await query(db.rpc('rj532_review',{x:r.id,decision:yes,note}));if(live())await rj513Load(d,'administrative');});
    }
   }else if(kind==='hosted'){
    const events=await rj571ReadAll(()=>db.from('rj_training_events').select('*').eq('department_id',d).eq('cancelled',false).order('id'));
@@ -4836,92 +4836,258 @@ async function rj571OfficerQueue(d,kind,label,host,valid,go){
  }catch(e){if(live())status.textContent='Unable to load this queue: '+(e.message||String(e));}
 }
 
-async function rj513Load(d){
+// RC584: a compact, read-only action center using existing role-scoped feeds.
+function rj584Number(value){
+ if(value===null||value===undefined||value===''||typeof value==='boolean')return null;
+ const n=Number(value);return Number.isInteger(n)&&n>=0?n:null;
+}
+function rj584Tone(tones){return ['danger','warning','unknown','good'].find(t=>tones.includes(t))||'unknown';}
+function rj584CountTone(n,severity='warning'){return n===null?'unknown':n>0?severity:'good';}
+function rj584Response(snapshot,intel,hasIntel,now=Date.now()){
+ const t=Date.parse(snapshot?.as_of);
+ if(!Array.isArray(snapshot?.roster)||!Array.isArray(snapshot?.current)||!Array.isArray(snapshot?.plans)||!Number.isFinite(t)||now-t>45000||t-now>60000)return null;
+ const counts=rj552Counts(rj552Index(snapshot),snapshot.roster,t);
+ const targets=hasIntel&&Array.isArray(intel?.targets)&&Array.isArray(intel?.capabilities)&&intel.zone?intel.targets.filter(x=>rj584Number(x.personnel)>0):null;
+ const general=targets?.find(x=>x.kind==='general');
+ const head=general?.personnel??(!snapshot.general_target_unavailable?snapshot.general_target:null);
+ const minimum=rj584Number(head),staffTone=minimum>0?(counts.initial<minimum?'danger':'good'):'unknown';
+ const coverage=targets?targets.map(target=>({name:rj553Types[target.kind]||target.kind,match:rj553Match(rj553Available(snapshot,intel,t),target)})):[];
+ const below=coverage.filter(x=>x.match.met<x.match.total).length;
+ const tone=rj584Tone([staffTone,below?'danger':coverage.length?'good':'unknown',!general&&hasIntel?'unknown':'good',counts.unknown?'warning':'good',!snapshot.roster.length?'unknown':'good']);
+ return {counts,minimum,coverage,below,tone,t,targetsKnown:!!targets};
+}
+async function rj513Load(d,selected=null){
  const actor=user?.id,root=$('commandPage'),host=clear('commandBody');
- if(current!==d||page!=='command'||!rj513Officer(d))return;
+ if(current!==d||page!=='command'||!rj513Officer(d)||!rj552Allowed(d))return;
  root.dataset.department=d;root.dataset.actor=actor;
- const title=el('h3',depts.find(x=>x.id===d)?.name||'Department',host);
+ el('h3',depts.find(x=>x.id===d)?.name||'Department',host);
  const toolbar=el('div','',host);toolbar.className='rj513-toolbar';
- button('‹ Dashboard',toolbar,async()=>{if(current!==d||user?.id!==actor)return;page='home';await dashboard();}).className='secondary';
- const refresh=button('Refresh',toolbar,()=>rj513Load(d));refresh.className='secondary';
- if(can(d,'network'))void rj524Directory(d,host);rj527DuePanel(d,host);
- button('Live staffing & forecast ›',toolbar,rj552Open).className='rj514-launch';if(rj553Allowed(d))button('Readiness intelligence ›',toolbar,()=>rj553Open(d)).className='rj514-launch';if(rj514Allowed(d))button('Department readiness ›',toolbar,()=>rj514Open(d)).className='rj514-launch';
- if(rj518IsAdmin(d))button('Department setup & imports ›',toolbar,()=>rj518Open(d));
- if(members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin'))button('Department reports ›',toolbar,async()=>{if(current!==d||user?.id!==actor)return;const mod=await query(db.from('modules').select('enabled').eq('department_id',d).eq('module','reports').maybeSingle());if(!mod?.enabled)throw Error('Enable Reporting in Department Admin first');if(current!==d||user?.id!==actor)return;page='reports';view();window.scrollTo(0,0);await loadOfficeModule('reports');});
- const status=el('p','Loading department summary…',host);status.setAttribute('role','status');
- const valid=()=>current===d&&user?.id===actor&&page==='command'&&rj513Officer(d)&&status.isConnected;
+ const anchor=el('small','Checking enabled department modules…',host);anchor.setAttribute('role','status');
+ const access=()=>[rj518IsAdmin(d),...['equipment','training','qualifications','attendance','network'].map(k=>can(d,k))].join('|');const permissions=access();
+ const inScope=()=>!rj520Leaving&&current===d&&user?.id===actor&&page==='command'&&rj513Officer(d)&&rj552Allowed(d)&&anchor.isConnected;
+ const valid=()=>inScope()&&access()===permissions;
+ let menu=null;
+ button('‹ Dashboard',toolbar,async()=>{if(!valid())return;page='home';view();window.scrollTo(0,0);await dashboard();}).className='secondary';
+ button('Refresh action center',toolbar,()=>{if(inScope())return rj513Load(d,menu?.active||null);}).className='secondary';
+ let mods;try{mods=await rj520Timed(()=>rj571Modules(d));}catch{if(valid())anchor.textContent='Department module settings unavailable. Select Refresh to retry.';return;}
+ if(!valid())return;
+ const on=k=>mods.has(k),equip=()=>can(d,'equipment'),training=()=>can(d,'training'),qual=()=>can(d,'qualifications'),attendance=()=>can(d,'attendance');
+ const app=on('apparatus')||on('inspections'),inv=on('inventory'),maint=on('maintenance'),trainingOn=on('training_records'),calls=on('calls');
+ const calendar=on('training_calendar')||on('district_calendar')||on('attendance');
+ const sections=[['response','Response readiness']];
+ if(app)sections.push(['apparatus','Apparatus readiness']);
+ if(inv&&equip())sections.push(['equipment','Equipment readiness']);
+ if(qual()||trainingOn&&training())sections.push(['personnel','Personnel readiness']);
+ if(trainingOn&&training())sections.push(['development','Member development']);
+ sections.push(['administrative','Administrative tasks'],['activity','Activity & events'],['tools','Department tools']);
+ menu=rj581SectionMenu(host,sections,'‹ Action center');
+ menu.shell.classList.add('rj584-menu');menu.shell.querySelector('.rj-section-menu').setAttribute('aria-label','Department readiness and action center sections');
+ const panels=menu.panels,tiles={},groups={};
+ for(const [k,label] of sections){
+  const b=menu.buttons[k];b.replaceChildren();b.classList.add('rj584-tile');
+  el('strong',label,b);const state=el('small','Checking…',b),summary=el('span','',b);summary.className='rj584-summary';b.dataset.tone='unknown';
+  tiles[k]={b,state,summary,parts:new Map()};
+  el('h3',label,panels[k]);const body=el('div','',panels[k]),queue=el('div','',panels[k]);groups[k]={body,queue};
+ }
+ anchor.textContent='Recorded administrative indicators · not a dispatch decision or operational clearance.';
+ const labels={danger:'Action required',warning:'Review / upcoming',unknown:'Incomplete / unavailable',good:'No recorded flags',neutral:'Open section'};
+ function setTile(key,part,tone,summary){
+  if(!valid()||!tiles[key])return;
+  const t=tiles[key];t.parts.set(part,{tone,summary});
+  const parts=[...t.parts.values()],actual=rj584Tone(parts.filter(x=>x.tone!=='neutral').map(x=>x.tone));
+  const overall=parts.every(x=>x.tone==='neutral')?'neutral':actual;
+  t.b.dataset.tone=overall;t.state.textContent=labels[overall];t.summary.textContent=parts.map(x=>x.summary).filter(Boolean).slice(0,3).join(' · ');
+ }
+ function slot(key,part,loading='Checking records…'){
+  if(!groups[key])return null;const x=el('div','',groups[key].body);x.className='rj584-source';el('p',loading,x);setTile(key,part,'unknown','Checking');return x;
+ }
+ const unavailable=(key,part,x,msg='Records unavailable — refresh to retry.')=>{if(!valid()||!x)return;x.replaceChildren();el('p',msg,x).className='muted';setTile(key,part,'unknown','Incomplete');};
+ const action=(h,label,fn,allowed=()=>true)=>button(label,h,()=>{if(valid()&&allowed())return fn();});
  const go=async(target,event=null)=>{
   if(!valid())return;
-  // A shortcut never bypasses the destination's existing RPC/RLS checks.
-  if(target==='qualificationReview'&&!can(d,'qualifications'))return;
-  if(target==='maintenance'&&!can(d,'equipment'))return;
-  if(target==='inventory'&&!can(d,'equipment'))return;
-  if(target==='calls'&&!can(d,'attendance'))return;
-  if(target==='records'&&!can(d,'training'))return;
+  const gates={personnel:()=>on('personnel'),qualificationReview:qual,maintenance:()=>maint&&equip(),inventory:()=>inv&&equip(),calls:()=>calls&&attendance(),records:()=>trainingOn&&training(),training:()=>calendar||on('training_calendar'),attendance:()=>on('attendance')&&attendance(),apparatus:()=>app,inspections:()=>on('inspections')&&equip(),reports:()=>on('reports')&&rj518IsAdmin(d)};
+  if(gates[target]&&!gates[target]())return;
+  if(target==='apparatus'||target==='inspections')return rj571AppOpen(d,null,target);
+  if(target==='inventory')return rj571OpenInventory(d,'departments',null,{type:'command'});
+  if(target==='maintenance')return rj571OpenMaintenance(d,null,{type:'command'});
   if(event&&target==='training'){const dt=new Date(event.starts_at);calendarDay=dayKey(dt);calendarMonth=new Date(dt.getFullYear(),dt.getMonth(),1);calendarFilter='department';}
   page=target;view();window.scrollTo(0,0);
-  if(target==='personnel')await loadPersonnel();
-  else if(target==='apparatus'||target==='inspections')await loadApparatus();
-  else if(target==='maintenance'){rj571MaintenanceState=null;rj571Return=null;await loadMaintenance();}
-  else if(target==='inventory')await loadInventory();
-  else if(target==='calls')await loadCalls();
+  if(target==='personnel')await loadPersonnel();else if(target==='calls')await loadCalls();
   else if(target==='qualificationReview')await loadQualificationReview();
   else if(target==='training'||target==='records')await loadTraining();
   else if(target==='attendance'){rj573AttendanceState.selected=null;await loadAttendance();}
+  else if(target==='reports')await loadOfficeModule('reports');
  };
- let data;try{data=await query(db.rpc('rj513_command',{d}));}catch(e){if(valid())status.textContent='Officer’s Dashboard unavailable: '+(e.message||String(e));return;}
- if(!valid())return;
- status.textContent='Recorded data · '+new Date(data.as_of).toLocaleString();
- status.className='muted';
- const grid=el('div','',host);grid.className='rj513-grid';
- function metric(label,value,sub,target,tone='normal'){
-  const b=button('',grid,()=>go(target));b.className='rj513-metric';b.dataset.tone=tone;
-  el('span',label,b).className='rj513-label';
-  el('strong',String(value),b).className='rj513-value';
-  if(sub)el('small',sub,b);
-  b.setAttribute('aria-label',label+': '+value+(sub?', '+sub:'')+'. Open '+target);
-  return b;
+ function row(h,key,label,value,tone,kind=null,target=null){
+  const open=kind?()=>rj571OfficerQueue(d,kind,label,groups[key].queue,()=>valid()&&menu.active===key,go):target?()=>go(target):null;
+  const b=open?action(h,'',open):el('div','',h);b.className='rj513-task rj584-row';b.dataset.tone=tone;el('span',label,b);
+  el('strong',value===null?'Unknown':String(value),b);if(open)el('span','›',b).setAttribute('aria-hidden','true');
  }
- const n=x=>Number(x||0);
- const pendingTraining=n(data.manual_training?.pending_manual)+n(data.hosted_training?.pending_arrivals);
- const pendingTotal=pendingTraining+n(data.calls?.pending)+n(data.qualifications?.pending);
- if(data.personnel)metric('Active personnel',data.personnel.active,data.personnel.registered+' registered · '+data.personnel.managed+' managed','personnel');
- if(data.apparatus)metric('Apparatus alerts',(data.alerts||[]).length,data.apparatus.length+' non-retired units','apparatus',(data.alerts||[]).some(x=>x.kind==='out_of_service')?'danger':(data.alerts||[]).length?'warning':'normal');
- if(data.maintenance)metric('Open work orders',data.maintenance.open,data.maintenance.urgent+' urgent','maintenance',n(data.maintenance.urgent)?'danger':n(data.maintenance.open)?'warning':'normal');
- if(data.qualifications)metric('Qualification renewals',n(data.qualifications.expired)+n(data.qualifications.expiring),data.qualifications.expired+' expired · '+data.qualifications.expiring+' within 90 days','personnel',n(data.qualifications.expired)?'warning':'normal');
- if(data.calls)metric('Incidents YTD',data.calls.ytd,String(data.year)+' · non-cancelled','calls');
- if(data.manual_training||data.hosted_training)metric('Verified training YTD',((n(data.manual_training?.minutes)+n(data.hosted_training?.minutes))/60).toLocaleString(undefined,{maximumFractionDigits:1})+' h','Recorded department hours','records');
- if(data.apparatus){
-  const box=el('section','',host);el('h3','Apparatus readiness',box);
-  el('p','Recorded service status and restrictions; verify actual conditions before response.',box).className='muted';
-  for(const a of data.apparatus){
-   const alerts=(data.alerts||[]).filter(x=>x.apparatus_id===a.id);
-   const tone=a.status==='Out of service'||alerts.some(x=>x.kind==='out_of_service')?'danger':alerts.length||a.status!=='In service'?'warning':'normal';
-   const row=button('',box,()=>{if(valid())return rj571AppOpen(d,a.id,'apparatus');});row.className='rj513-unit';row.dataset.tone=tone;
-   el('strong',a.unit+' · '+a.name,row);el('span',a.status,row).className='rj513-status';
-   for(const alert of alerts){if(alert.kind==='out_of_service'&&a.status==='Out of service')continue;el('small',rj505Labels[alert.kind]||alert.kind,row);if(alert.note)el('small',alert.note,row);}
-  }
-  if(!data.apparatus.length)el('p','No apparatus recorded.',box);
+ function num(h,key,label,val,severity='warning',kind=null,target=null){const n=rj584Number(val),tone=rj584CountTone(n,severity);row(h,key,label,n,tone,kind,target);return {n,tone};}
+ const allTone=rows=>rj584Tone(rows.map(r=>r.tone));
+ const textCount=(n,s)=>n===null?'Unknown '+s:n+' '+s;
+ const cmdSlots={};
+ for(const key of ['apparatus','equipment','personnel','administrative','activity'])if(groups[key])cmdSlots[key]=slot(key,'command');
+
+ // Response: refresh its own data without closing a section or disturbing queues.
+ const response=slot('response','coverage');
+ action(groups.response.body,'Open live availability & forecast ›',rj552Open);
+ if(rj553Allowed(d))action(groups.response.body,'Open full staffing & readiness intelligence ›',()=>rj553Open(d),()=>rj553Allowed(d));
+ let responseBusy=false,responseStamp=0;
+ async function refreshResponse(){
+  if(!valid()||responseBusy)return;
+  if(document.hidden)return;responseBusy=true;
+  try{
+   const canIntel=rj553Allowed(d);
+   const [s,i]=await Promise.allSettled([
+    rj520Timed(signal=>query(rj520Signal(db.rpc('rj554_snapshot',{d}),signal))).catch(()=>rj520Timed(signal=>query(rj520Signal(db.rpc('rj552_snapshot',{d}),signal))).then(x=>({...x,general_target_unavailable:true}))),
+    canIntel?rj520Timed(signal=>query(rj520Signal(db.rpc('rj553_intel',{d}),signal))):Promise.resolve(null)
+   ]);
+   if(!valid())return;
+   const snapshot=s.status==='fulfilled'?s.value:null,intel=i.status==='fulfilled'?i.value:null;
+   const data=navigator.onLine===false?null:rj584Response(snapshot,intel,canIntel);
+   if(!data){responseStamp=0;unavailable('response','coverage',response,'Current staffing unavailable. Open Response Availability or refresh.');return;}
+   responseStamp=data.t;response.replaceChildren();
+   el('p',data.counts.initial+' confirmed initial responders · '+(data.minimum>0?data.minimum+' general staffing target':'no confirmed general target'),response);
+   el('small','Snapshot '+rj552Time(data.t)+' · auto refreshes while open',response);
+   row(response,'response','No current availability report',data.counts.unknown,rj584CountTone(data.counts.unknown));
+   row(response,'response','Delayed / standby',data.counts.delayed+data.counts.standby,'neutral');
+   for(const c of data.coverage){
+    const box=el('section','',response);box.className='rj584-coverage';
+    el('h4',c.name,box);el('p',c.match.met===c.match.total?'All configured minimums met':(c.match.total-c.match.met)+' of '+c.match.total+' minimums below target',box);
+    for(const r of c.match.requirements)row(box,'response',r.label,r.actual+' / '+r.required,r.actual<r.required?'danger':'good');
+   }
+   if(!data.targetsKnown||!data.coverage.length)el('p','Qualification target coverage unavailable or not configured.',response).className='muted';
+   el('small','Cross-trained people count once in headcount and once in each capability. These are qualification counts, not assigned crews.',response);
+   setTile('response','coverage',data.tone,data.counts.initial+'/'+(data.minimum>0?data.minimum:'—')+' initial'+(data.coverage.length?' · '+data.below+'/'+data.coverage.length+' targets below':' · capability coverage incomplete'));
+  }catch{if(valid()){responseStamp=0;unavailable('response','coverage',response);}}finally{responseBusy=false;}
  }
- if(data.manual_training||data.hosted_training||data.calls||data.qualifications||data.equipment||data.inspections||data.maintenance){
-  const box=el('section','',host);el('h3','Requires attention',box);
-  const tasks=el('div','',box),queue=el('div','',box);const row=(label,count,target,tone='warning',kind=null)=>{const b=button('',tasks,()=>kind?rj571OfficerQueue(d,kind,label,queue,valid,go):go(target));b.className='rj513-task';b.dataset.tone=n(count)?tone:'normal';el('span',label,b);el('strong',String(count),b);el('span','›',b).setAttribute('aria-hidden','true');};
-  if(data.manual_training||data.hosted_training||data.calls||data.qualifications)el('p',pendingTotal+' outstanding review items',box).className='muted';
-  if(data.manual_training)row('Manual training awaiting review',data.manual_training.pending_manual,'records','warning','manual');
-  if(data.hosted_training)row('Training QR arrivals awaiting verification',data.hosted_training.pending_arrivals,'training','warning','hosted');
-  if(data.calls)row('Incident attendance awaiting review',data.calls.pending,'calls','warning','calls');
-  if(data.qualifications){row('Pending qualifications',data.qualifications.pending,'qualificationReview');row('Expired qualifications',data.qualifications.expired,'personnel','warning','expired');}
-  if(data.inspections)row('Apparatus inspections / follow-up due',data.inspections.due,'inspections','warning','inspections');
-  if(data.equipment){row('Equipment replacement overdue',data.equipment.overdue,'inventory','warning','overdue');row('Replacement due within 90 days',data.equipment.replacement_due,'inventory','warning','replacement');row('Equipment inspections due',data.equipment.inspection_due,'inventory','warning','equipmentInspection');}
-  if(data.equipment&&can(d,'equipment'))void (async()=>{try{const modules=await rj571Modules(d);if(!modules.has('inventory')||!valid())return;const records=await query(db.rpc('rj569_checks_list',{d}));if(valid())row('Inventory discrepancies',(records.assets||[]).filter(rj571Issue).length,'inventory','danger','defects');}catch{}})();
-  if(data.maintenance)row('Open maintenance work orders',data.maintenance.open,'maintenance',n(data.maintenance.urgent)?'danger':'warning','maintenance');
+ void refreshResponse();
+ const timer=setInterval(()=>{if(!valid()){clearInterval(timer);if(inScope())void rj513Load(d);return;}if(navigator.onLine===false||responseStamp&&Date.now()-responseStamp>45000){responseStamp=0;unavailable('response','coverage',response,'Staffing snapshot out of date — refresh when connected.');}if(!document.hidden&&!responseBusy&&navigator.onLine!==false)void refreshResponse();},15000);
+
+ // Original command RPC supplies the existing counts and destination-specific queues.
+ async function loadCommand(){
+  try{
+   const data=await rj520Timed(signal=>query(rj520Signal(db.rpc('rj513_command',{d}),signal)));
+   if(!valid())return;if(!data||typeof data!=='object')throw Error('Command feed unavailable');
+   if(Number.isFinite(Date.parse(data.as_of)))anchor.textContent='Recorded data: '+new Date(data.as_of).toLocaleString()+' · not operational clearance. Refresh for updated records.';
+   const openWork=maint&&equip();
+   const a=cmdSlots.apparatus;
+   if(a){
+    a.replaceChildren();const rows=[];let due=null,outCount=null,restrictionCount=null;
+    if(Array.isArray(data.apparatus)){
+     const units=data.apparatus.filter(x=>x.status!=='Retired');
+     const alertsKnown=Array.isArray(data.alerts),allAlerts=alertsKnown?data.alerts:[];
+     const out=units.filter(x=>x.status==='Out of service'||allAlerts.some(v=>v.apparatus_id===x.id&&v.kind==='out_of_service')).length;
+     const restricted=units.filter(x=>x.status!=='Out of service'&&!allAlerts.some(v=>v.apparatus_id===x.id&&v.kind==='out_of_service')&&(x.status!=='In service'||allAlerts.some(v=>v.apparatus_id===x.id))).length;outCount=out;restrictionCount=restricted;if(!alertsKnown){rows.push({n:null,tone:'unknown'});el('p','Apparatus restriction feed unavailable.',a);}
+     rows.push({n:out,tone:units.length?rj584CountTone(out,'danger'):'unknown'},{n:restricted,tone:units.length?rj584CountTone(restricted):'unknown'});
+     el('p',units.length+' recorded non-retired units',a);if(!units.length)el('p','No apparatus recorded.',a);
+     for(const u of units){const alerts=allAlerts.filter(x=>x.apparatus_id===u.id);const b=action(a,'',()=>rj571AppOpen(d,u.id,on('apparatus')?'apparatus':'inspections'),()=>on('apparatus')||on('inspections'));b.className='rj513-unit';b.dataset.tone=u.status==='Out of service'||alerts.some(x=>x.kind==='out_of_service')?'danger':u.status!=='In service'||alerts.length?'warning':alertsKnown?'good':'unknown';el('strong',(u.unit||u.unit_number||'Unit')+' · '+u.name,b);el('span',u.status,b).className='rj513-status';for(const v of alerts){el('small',rj505Labels[v.kind]||v.kind,b);if(v.note)el('small',v.note,b);}}
+    }else{rows.push({n:null,tone:'unknown'});el('p','Apparatus service-status records unavailable.',a);}
+    if(on('inspections')&&equip()){due=num(a,'apparatus','Inspections / follow-up due',data.inspections?.due,'warning','inspections');rows.push(due);}
+    setTile('apparatus','command',allTone(rows),textCount(outCount,'out of service')+(restrictionCount?' · '+restrictionCount+' limited':'')+(due?' · '+textCount(due.n,'checks due'):''));
+   }
+   const e=cmdSlots.equipment;
+   if(e){
+    e.replaceChildren();const v=data.equipment;
+    const rows=[num(e,'equipment','Replacement overdue',v?.overdue,'danger','overdue'),num(e,'equipment','Replacement due within 90 days',v?.replacement_due,'warning','replacement'),num(e,'equipment','Inspections due',v?.inspection_due,'warning','equipmentInspection')];
+    setTile('equipment','command',allTone(rows),textCount(rows[0].n,'overdue')+' · '+textCount(rows[1].n,'replacement due')+' · '+textCount(rows[2].n,'checks due'));
+   }
+   const p=cmdSlots.personnel;
+   if(p){
+    p.replaceChildren();const q=data.qualifications;
+    if(qual()){
+     const expired=num(p,'personnel','Expired qualifications',q?.expired,'danger',on('personnel')?'expired':null,on('personnel')?null:'qualificationReview');
+     const soon=num(p,'personnel','Expiring within 90 days',q?.expiring,'warning',null,on('personnel')?'personnel':'qualificationReview');
+     setTile('personnel','command',allTone([expired,soon]),textCount(expired.n,'expired')+' · '+textCount(soon.n,'expiring'));
+    }else{setTile('personnel','command','neutral','');}
+   }
+   const admin=cmdSlots.administrative;admin.replaceChildren();const reviews=[],work=[];
+   if(trainingOn&&training())reviews.push(num(admin,'administrative','Manual training awaiting review',data.manual_training?.pending_manual,'warning','manual'));
+   if(on('training_calendar')&&training())reviews.push(num(admin,'administrative','Training QR arrivals awaiting review',data.hosted_training?.pending_arrivals,'warning','hosted'));
+   if(calls&&attendance())reviews.push(num(admin,'administrative','Incident attendance awaiting review',data.calls?.pending,'warning','calls'));
+   if(qual())reviews.push(num(admin,'administrative','Pending qualifications',data.qualifications?.pending,'warning',null,'qualificationReview'));
+   if(openWork){work.push(num(admin,'administrative','Open maintenance work orders',data.maintenance?.open,'warning','maintenance'));work.push(num(admin,'administrative','Urgent work orders',data.maintenance?.urgent,'danger','maintenance'));}
+   const reviewTotal=reviews.length&&reviews.every(x=>x.n!==null)?reviews.reduce((sum,x)=>sum+x.n,0):null;
+   const summary=[reviews.length?textCount(reviewTotal,'reviews'):null,work.length?textCount(work[0].n,'work orders'):null].filter(Boolean).join(' · ');
+   if(!reviews.length&&!work.length)el('p','No review queues enabled for your current role.',admin);
+   setTile('administrative','command',reviews.length||work.length?allTone([...reviews,...work]):'neutral',summary||'No enabled review queues');
+   const activity=cmdSlots.activity;activity.replaceChildren();
+   if(data.personnel)row(activity,'activity','Active personnel',rj584Number(data.personnel.active),'neutral',null,on('personnel')?'personnel':null);
+   if(data.calls&&calls&&attendance())row(activity,'activity','Incidents YTD',rj584Number(data.calls.ytd),'neutral',null,'calls');
+   if((data.manual_training||data.hosted_training)&&trainingOn&&training())row(activity,'activity','Verified recorded training YTD',((Number(data.manual_training?.minutes||0)+Number(data.hosted_training?.minutes||0))/60).toLocaleString(undefined,{maximumFractionDigits:1})+' h','neutral',null,'records');
+   if(Array.isArray(data.events)){el('h4','Upcoming department events',activity);for(const e of data.events){const b=action(activity,'',()=>go(e.destination,e));b.className='rj513-event';el('strong',e.title,b);el('small',e.category+' · '+new Date(e.starts_at).toLocaleString(),b);}if(!data.events.length)el('p','No upcoming department-wide events recorded.',activity);}
+   if(calendar)action(activity,'Open calendar ›',()=>go('training'));
+   setTile('activity','command','neutral',Array.isArray(data.events)?data.events.length+' upcoming events':'Recorded activity');
+  }catch{for(const [k,x] of Object.entries(cmdSlots))unavailable(k,'command',x);}
  }
- if(data.events){
-  const box=el('section','',host);el('h3','Upcoming department events',box);
-  for(const e of data.events){const b=button('',box,()=>go(e.destination,e));b.className='rj513-event';el('strong',e.title,b);el('small',e.category+' · '+new Date(e.starts_at).toLocaleString(),b);}
-  if(!data.events.length)el('p','No upcoming department-wide events.',box);
+ void loadCommand();
+ if(groups.apparatus){action(groups.apparatus.body,'Open apparatus workspace ›',()=>go(on('apparatus')?'apparatus':'inspections'));if(on('inspections')&&equip())action(groups.apparatus.body,'Open apparatus inspections ›',()=>go('inspections'));}
+ if(groups.equipment){
+  const checks=slot('equipment','checks');
+  void (async()=>{try{
+   const result=await rj520Timed(signal=>query(rj520Signal(db.rpc('rj569_checks_list',{d}),signal)));
+   if(!valid()||!equip())return;if(!Array.isArray(result?.assets))throw Error('Inventory checks unavailable');
+   checks.replaceChildren();const count=result.assets.filter(rj571Issue).length;
+   const unknown=result.assets.filter(x=>rj569Status(x).tone==='unknown').length;
+   row(checks,'equipment','Inventory discrepancies',count,result.assets.length?rj584CountTone(count,'danger'):'unknown','defects');
+   row(checks,'equipment','Missing / unknown current check',unknown,unknown?'unknown':'good');
+   el('small',result.assets.length+' visible assets · check condition and location records.',checks);
+   setTile('equipment','checks',count?'danger':unknown||!result.assets.length?'unknown':'good',result.assets.length?count+' discrepancies'+(unknown?' · '+unknown+' checks unknown':''):'No assets recorded');
+  }catch{unavailable('equipment','checks',checks);}})();
+  action(groups.equipment.body,'Open equipment inventory ›',()=>go('inventory'),equip);
+  action(groups.equipment.body,'Open inventory checks ›',()=>rj571OpenInventory(d,'checks',null,{type:'command'}),equip);
  }
- if(!grid.children.length)grid.hidden=true;
+ if(groups.personnel){
+  const details=slot('personnel','requirements');
+  void (async()=>{try{
+   const data=await rj520Timed(signal=>query(rj520Signal(db.rpc('rj535_readiness',{d}),signal)));
+   if(!valid()||!rj514Allowed(d))return;if(!Array.isArray(data?.members))throw Error('Member readiness unavailable');
+   details.replaceChildren();const rows=data.members,flags=[],notes=[];
+   if(trainingOn&&training()){
+    const has=rows.filter(x=>rj584Number(x.training?.requirements)>0), incomplete=has.filter(x=>rj584Number(x.training.complete)!==null&&x.training.complete<x.training.requirements).length;
+    const unknown=!has.length||has.some(x=>rj584Number(x.training.complete)===null)||rows.some(x=>!x.training);
+    row(details,'personnel','Members with unmet annual training targets',unknown&&!incomplete?null:incomplete,incomplete?'warning':unknown?'unknown':'good',null,'records');
+    flags.push(incomplete?'warning':unknown?'unknown':'good');notes.push(incomplete?incomplete+' members below annual targets':unknown?'Annual targets incomplete':'Annual targets met');
+    el('small','Annual targets in progress are not overdue by default.',details);
+   }
+   if(qual()){
+    const q=rows.filter(x=>x.qualifications), verified=q.reduce((s,x)=>s+(rj584Number(x.qualifications.verified)||0),0), noDate=q.reduce((s,x)=>s+(rj584Number(x.qualifications.no_date)||0),0), unknown=!rows.length||q.length!==rows.length||q.some(x=>rj584Number(x.qualifications.no_date)===null||rj584Number(x.qualifications.verified)===null);
+    row(details,'personnel','Verified credentials with unknown expiration',unknown&&!noDate?null:noDate,noDate?'warning':unknown||!verified?'unknown':'good',null,on('personnel')?'personnel':'qualificationReview');flags.push(noDate?'warning':unknown||!verified?'unknown':'good');if(noDate)notes.push(noDate+' dates unknown');
+    const aq=rows.filter(x=>x.apparatus_qualifications),expired=aq.reduce((n,x)=>n+(rj584Number(x.apparatus_qualifications.expired)||0),0);
+    if(aq.length){row(details,'personnel','Expired apparatus qualifications',expired,rj584CountTone(expired,'danger'),null,on('personnel')?'personnel':null);flags.push(rj584CountTone(expired,'danger'));if(expired)notes.push(expired+' apparatus quals expired');}
+   }
+   setTile('personnel','requirements',rj584Tone(flags),notes.join(' · ')||'Member record review');
+  }catch{unavailable('personnel','requirements',details);}})();
+  if(rj514Allowed(d))action(groups.personnel.body,'Open member readiness records ›',()=>rj514Open(d),()=>rj514Allowed(d));
+  if(on('personnel'))action(groups.personnel.body,'Open member directory ›',()=>go('personnel'));
+  if(qual())action(groups.personnel.body,'Open certification review ›',()=>go('qualificationReview'),qual);
+  if(trainingOn&&training())action(groups.personnel.body,'Open training requirements ›',()=>go('records'),training);
+ }
+ if(groups.development){
+  const dev=slot('development','progress');
+  void (async()=>{try{
+   const x=await rj520Timed(signal=>query(rj520Signal(db.rpc('rj576_list',{d}),signal)));
+   if(!valid()||!training())return;if(!x?.officer||!Array.isArray(x.assignments))throw Error('Officer development records unavailable');
+   dev.replaceChildren();const a=x.assignments.filter(v=>v.status==='active');if(a.some(v=>!Array.isArray(v.tasks)))throw Error('Incomplete development data');
+   const awaiting=a.filter(v=>v.tasks.length>0&&rj576Signed(v)===v.tasks.length).length,overdue=a.filter(v=>v.due_on&&v.due_on<dayKey(new Date())).length;
+   for(const service of ['fire','ems','shared']){const list=a.filter(v=>v.service===service);row(dev,'development',rj576Service(service)+' track · active',list.length,'neutral');}
+   row(dev,'development','Awaiting officer approval',awaiting,rj584CountTone(awaiting));
+   row(dev,'development','Past recorded target date',overdue,rj584CountTone(overdue));
+   if(!a.length)el('small','No active development assignments recorded.',dev);
+   el('small','Development progress does not grant operational qualification.',dev);
+   setTile('development','progress',awaiting||overdue?'warning':a.length?'good':'unknown',a.length+' active · '+awaiting+' awaiting approval');
+  }catch{unavailable('development','progress',dev);}})();
+  action(groups.development.body,'Open Fire & EMS member development ›',()=>rj576Open(d),training);
+ }
+ if(maint&&equip())action(groups.administrative.body,'Open work orders ›',()=>go('maintenance'),equip);
+ const tools=groups.tools.body;
+ if(can(d,'network'))void rj524Directory(d,tools);
+ rj527DuePanel(d,tools);
+ if(rj518IsAdmin(d))action(tools,'Department setup & bulk imports ›',()=>rj518Open(d),()=>rj518IsAdmin(d));
+ if(rj518IsAdmin(d)&&on('reports'))action(tools,'Department reports ›',()=>go('reports'),()=>rj518IsAdmin(d));
+ setTile('tools','links','neutral','Reminders & department tools');
+ if(selected&&panels[selected])menu.show(selected,false);
 }
 
 // RC514: department administrative readiness; not operational authorization.
@@ -4962,7 +5128,7 @@ async function rj514Load(d){
  root.dataset.department=d;root.dataset.actor=actor;
  const valid=()=>current===d&&user?.id===actor&&page==='readiness'&&rj514Allowed(d)&&status.isConnected;
  const toolbar=el('div','',host);toolbar.className='rj514-toolbar';
- button('‹ Officer’s Dashboard',toolbar,()=>rj513Open(d)).className='secondary';
+ button('‹ Readiness & action center',toolbar,()=>rj513Open(d)).className='secondary';
  button('Refresh',toolbar,()=>rj514Load(d)).className='secondary';
  const status=el('p','Loading recorded readiness…',host);status.setAttribute('role','status');
  let data;try{data=await query(db.rpc('rj535_readiness',{d}));}catch(e){if(valid())status.textContent=e?.code==='PGRST202'?'Readiness update required: run RC535.sql, then select Refresh.':'Readiness unavailable: '+(e.message||String(e));return}
@@ -5188,7 +5354,7 @@ async function rj518Load(d){
  const panel=el('div','',host);panel.className='rj518-panel';
  const top=el('div','',panel);top.className='rj518-actions';
  button('‹ Department admin',top,async()=>{if(!valid())return;page='admin';await dashboard();$('setupAssistant').open=true;setupJump('setupAssistant');}).className='secondary';
- button('Officer’s Dashboard',top,()=>rj513Open(d)).className='secondary';
+ button('Readiness & action center',top,()=>rj513Open(d)).className='secondary';
  el('h3',depts.find(x=>x.id===d)?.name||'Department',panel);
  el('p','Import in order: personnel first, then qualifications, training and assets. Import historical incidents and meetings before attendance. No records are overwritten.',panel);
  const modes=el('div','',panel);modes.className='rj518-actions';

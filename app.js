@@ -2836,7 +2836,7 @@ function rj564MemberSections(d,r,personnel=true,admin=members.some(m=>m.departme
  if(own||['training','attendance','events'].some(k=>can(d,k)))sections.push(['Training & activities',host=>rj531Panel(d,r.user_id,host,name)]);
  if(own||can(d,'qualifications'))sections.push(['Apparatus qualifications',host=>rj528yPanel(d,r.user_id,host)]);
  if(own||can(d,'qualifications')||can(d,'training'))sections.push(['Driving & equipment training',host=>rj528zPanel(d,r.user_id,host)]);
- if(can(d,'qualifications')){sections.push(['Certifications',host=>memberDetails(d,r,host,'certifications')]);if(personnel&&r.status==='active')sections.push(['Response capability roles',host=>rj553RolePanel(host,d,r.user_id)]);}
+ if(can(d,'qualifications')){sections.push(['Certifications',host=>memberDetails(d,r,host,'certifications')]);if(personnel&&r.user_id&&(r.status==null||r.status==='active'))sections.push(['Response capability roles',host=>rj553RolePanel(host,d,r.user_id)]);}
  if(admin)sections.push(['Duty assignments',host=>memberDetails(d,r,host,'assignments')]);
  if(can(d,'equipment'))sections.push(['Issued equipment & PPE',host=>memberDetails(d,r,host,'equipment')]);
  return sections;
@@ -3333,10 +3333,15 @@ function rj553RolePanel(parent,d,u){
   const valid=()=>out.isConnected&&box.open&&current===d&&user?.id===actor&&token===seq&&can(d,'qualifications');
   try{
    const data=await query(db.rpc('rj553_role_list',{d,u}));if(!valid())return;out.replaceChildren();
-   el('p','Confirm actual department authorization. Drivers come from existing apparatus signoffs. Training hours alone do not authorize a role.',out).className='muted';
+   el('p','Confirm actual department authorization. Drivers come from existing apparatus signoffs. Training hours alone do not authorize a role. Current verified EMS provider credentials also count in qualification coverage, independently of manual role approvals.',out).className='muted';
    for(const k of rj553RoleKeys.filter(k=>k!=='driver')){
     const existing=data.roles.find(x=>x.capability===k),row=el('section','',out);el('strong',rj553RoleNames[k],row);
-    el('p',existing?'Recorded approval'+(existing.expires_on?' · expires '+existing.expires_on:' · no role expiry'):'No recorded approval',row);
+    el('p',existing?'Recorded department role approval'+(existing.expires_on?' · expires '+existing.expires_on:' · no role expiry'):'No manual department role approval',row);
+    if(k==='ems'){
+     if(!Array.isArray(data.automatic_ems))el('p','Automatic EMS certification coverage unavailable. Install RC579 SQL and reopen this section.',row).className='rj553-risk';
+     else if(data.automatic_ems.length){for(const credential of data.automatic_ems)el('p','Counts automatically: '+credential.title+' · expires '+credential.expires_on,row).style.color='#9de7b3';el('small','No duplicate role approval is needed for qualification coverage. Document actual department authorization separately if required.',row);}
+     else el('p','No recognized current, verified EMS provider credential with an expiration date. Check the Certifications section, credential title and expiry, or document a manual department-approved EMS capability.',row).className='rj553-risk';
+    }
     const exp=personnelField(row,k==='ems'?'Expiration (required)':'Expiration (optional)',existing?.expires_on||'','date');
     const cred=el('select','',el('label','Linked verified credential (optional)',row));el('option','Department signoff without link',cred).value='';
     for(const c of data.credentials)el('option',c.title+(c.expires_on?' · '+c.expires_on:''),cred).value=c.id;
@@ -3347,7 +3352,7 @@ function rj553RolePanel(parent,d,u){
    }
   }catch(e){if(valid()){out.replaceChildren();el('p',e.message||String(e),out);}}
  }
- box.addEventListener('toggle',()=>{if(box.open)void load();else{seq++;out.replaceChildren();}});
+ box.addEventListener('toggle',()=>{if(box.open)void load();else{seq++;out.replaceChildren();}});box.open=true;
 }
 // RC563 — observed weekly staffing patterns, never estimated availability.
 const rj563Days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -3446,6 +3451,10 @@ function rj553RenderIntel(host,snapshot,intel,d){
  const cap=el('section','',host);el('h3','Declared initial-response capabilities',cap);const grid=el('div','',cap);grid.className='rj552-metrics';
  for(const k of rj553RoleKeys){const row=el('div','',grid);el('strong',String(available.filter(p=>p.roles.has(k)).length),row);el('small',rj553RoleNames[k],row);}
  el('p','Cross-trained members count once toward total staffing and once in each capability they hold. Capability counts are not crew assignments.',cap).className='muted';
+ const peopleByCapability=el('details','',cap);el('summary','Who is counted by capability',peopleByCapability);
+ for(const k of rj553RoleKeys){const names=[...new Map(available.filter(p=>p.roles.has(k)).map(p=>[p.user_id,p.name||'Member'])).values()].sort((a,b)=>a.localeCompare(b));el('p',rj553RoleNames[k]+': '+(names.length?names.join(', '):'No confirmed available members with this capability'),peopleByCapability);}
+ el('small','EMS qualification coverage includes recognized current verified EMS credentials or approved department EMS roles. It does not establish operational clearance.',peopleByCapability);
+
  const units=new Map((intel.units||[]).map(u=>[u.id,{label:u.label,ids:new Set()}]));for(const c of intel.capabilities)if(c.unit_id){if(!units.has(c.unit_id))units.set(c.unit_id,{label:c.unit_label,ids:new Set()});if(available.some(p=>p.user_id===c.user_id))units.get(c.unit_id).ids.add(c.user_id);}
  if(units.size){const list=el('details','',cap);el('summary','Available drivers by in-service apparatus',list);for(const u of units.values()){const p=el('p',u.label+': '+u.ids.size+' declared available qualified driver(s)',list);if(!u.ids.size){p.className='rj553-risk';p.append(' — no confirmed driver');}}}
  const incident=el('section','',host);el('h3','Incident-type target coverage',incident);

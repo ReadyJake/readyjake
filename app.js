@@ -3296,21 +3296,18 @@ function rj553Available(snapshot,intel,t){
  for(const c of intel.capabilities||[])if(byId.has(c.user_id)&&(!c.expires_on||c.expires_on>=day))byId.get(c.user_id).roles.add(c.capability);
  return people;
 }
-// Maximum matching of role slots to distinct available people, then general
-// slots. One cross-qualified person cannot fill two simultaneous positions.
+// RC578 — independent capability minimums; a cross-trained member can meet
+// multiple qualification targets but counts once in headcount and each category.
 function rj553Match(people,target){
- const slots=[];for(const k of rj553RoleKeys)for(let i=0;i<Number(target[k]||0);i++)slots.push(k);
- for(let i=slots.length;i<Number(target.personnel);i++)slots.push('general');
- slots.sort((a,b)=>people.filter(p=>a==='general'||p.roles.has(a)).length-people.filter(p=>b==='general'||p.roles.has(b)).length);
- const assigned=new Map();
- function visit(i,seen){
-  for(const p of people){if(seen.has(p.user_id)||(slots[i]!=='general'&&!p.roles.has(slots[i])))continue;
-   seen.add(p.user_id);const old=assigned.get(p.user_id);if(old===undefined||visit(old,seen)){assigned.set(p.user_id,i);return true;}
-  }return false;
- }
- for(let i=0;i<slots.length;i++)visit(i,new Set());
- const used=new Set(assigned.values()),missing={};for(let i=0;i<slots.length;i++)if(!used.has(i))missing[slots[i]]=(missing[slots[i]]||0)+1;
- return {filled:assigned.size,total:slots.length,percent:slots.length?Math.round(100*assigned.size/slots.length):null,missing};
+ const unique=new Map();
+ for(const p of people){if(!p.user_id)continue;if(!unique.has(p.user_id))unique.set(p.user_id,new Set());for(const role of p.roles||[])unique.get(p.user_id).add(role);}
+ const requirements=[{key:'personnel',label:'Total responders',actual:unique.size,required:Number(target.personnel)}];
+ for(const k of rj553RoleKeys){const required=Number(target[k]||0);if(required>0)requirements.push({key:k,label:rj553RoleNames[k],actual:[...unique.values()].filter(roles=>roles.has(k)).length,required});}
+ const missing={};for(const r of requirements)if(r.actual<r.required)missing[r.key]=r.required-r.actual;
+ const ratios=requirements.filter(r=>r.required>0).map(r=>Math.min(1,r.actual/r.required));
+ // Lowest individual attainment is a conservative bottleneck, not a sum of people.
+ const percent=ratios.length?Math.floor(100*Math.min(...ratios)):null;
+ return {requirements,missing,percent,met:requirements.filter(r=>r.actual>=r.required).length,total:requirements.length};
 }
 function rj553Points(snapshot,intel,hours){
  const a=Date.parse(snapshot.as_of),b=a+hours*3600000,pts=new Set([a,b]);
@@ -3448,19 +3445,21 @@ function rj553RenderIntel(host,snapshot,intel,d){
  el('small',counts.unknown+' of '+snapshot.roster.length+' members have no current availability report. Certification score is among verified records, not all required credentials. Equipment score uses recorded condition and due dates; not a physical inspection. Turnout index is the confirmed response rate; true staffing needs remain department-specific.',banner);
  const cap=el('section','',host);el('h3','Declared initial-response capabilities',cap);const grid=el('div','',cap);grid.className='rj552-metrics';
  for(const k of rj553RoleKeys){const row=el('div','',grid);el('strong',String(available.filter(p=>p.roles.has(k)).length),row);el('small',rj553RoleNames[k],row);}
- el('p','One person may qualify for several categories. Incident staffing below uses distinct people. Individual capability counts are not crew assignments.',cap).className='muted';
+ el('p','Cross-trained members count once toward total staffing and once in each capability they hold. Capability counts are not crew assignments.',cap).className='muted';
  const units=new Map((intel.units||[]).map(u=>[u.id,{label:u.label,ids:new Set()}]));for(const c of intel.capabilities)if(c.unit_id){if(!units.has(c.unit_id))units.set(c.unit_id,{label:c.unit_label,ids:new Set()});if(available.some(p=>p.user_id===c.user_id))units.get(c.unit_id).ids.add(c.user_id);}
  if(units.size){const list=el('details','',cap);el('summary','Available drivers by in-service apparatus',list);for(const u of units.values()){const p=el('p',u.label+': '+u.ids.size+' declared available qualified driver(s)',list);if(!u.ids.size){p.className='rj553-risk';p.append(' — no confirmed driver');}}}
  const incident=el('section','',host);el('h3','Incident-type target coverage',incident);
- el('p','Department-defined distinct staffing positions, based on valid recorded capabilities. A missing target is not a percentage. Each target is assessed independently, not as simultaneous calls.',incident).className='muted';
+ el('p','Minimum headcount and independent qualification requirements. Cross-trained responders can meet multiple capability minimums. This measures available qualifications, not simultaneous crew assignments or operational clearance. Each incident target is assessed independently.',incident).className='muted';
  const pts=rj553Points(snapshot,intel,24);
  for(const [k,label] of Object.entries(rj553Types)){
   const t=intel.targets.find(x=>x.kind===k),line=el('div','',incident);line.className='line';el('strong',label,line);if(!t){el('p','Target not configured',line);continue;}
   const match=rj553Match(available,t);let low=match.percent,first=null;
   for(const stamp of pts.slice(0,-1)){const m=rj553Match(rj553Available(snapshot,intel,stamp),t);if(m.percent<low)low=m.percent;if(first===null&&m.percent<100)first=stamp;}
-  el('p',match.percent+'% confirmed slots now ('+match.filled+'/'+match.total+') · next 24h lowest '+low+'%',line);
-  const gaps=Object.entries(match.missing).map(([role,n])=>n+' '+(rj553RoleNames[role]||'general member'));
-  if(gaps.length)el('p','Unfilled confirmed positions: '+gaps.join(', '),line).className='rj553-risk';
+  el('p',match.met===match.total?'All minimum requirements met':(match.total-match.met)+' of '+match.total+' minimum requirements below target',line).className=match.met===match.total?'':'rj553-risk';
+  el('small','Next 24h: lowest individual target attainment '+low+'%',line);
+  for(const r of match.requirements){const detail=el('small',r.label+': '+r.actual+' / '+r.required+' available',line);detail.style.display='block';if(r.actual<r.required)detail.className='rj553-risk';}
+  const gaps=Object.entries(match.missing).map(([role,n])=>n+' '+(role==='personnel'?'additional distinct responder(s)':rj553RoleNames[role]));
+  if(gaps.length)el('p','Below minimum: '+gaps.join(', '),line).className='rj553-risk';
   if(first!==null)el('small','Coverage watch: potential shortfall beginning '+rj553Time(first,intel.zone),line).className='rj553-risk';
  }
  rj563Heatmap(host,intel);
@@ -3488,7 +3487,7 @@ function rj553RenderIntel(host,snapshot,intel,d){
 // RC577 — keep each staffing target's inputs, feedback and save state independent.
 function rj553TargetEditor(host,d,targets,onChanged){
  const details=el('details','',host);details.className='rj577-targets';el('summary','Configure department staffing targets',details);
- el('p','Set the total number of distinct initial responders. Specialty slots are separate people, not overlapping qualifications; use 0 for any specialty not required. The specialty total cannot exceed the personnel target.',details);
+ el('p','Set the minimum number of individual responders and the minimum qualified people in each category. Cross-trained members may count in multiple categories, so the category totals can exceed the headcount. Enter 0 for a category not required. Each individual category must be no greater than the headcount target.',details);
  const actor=user?.id;
  const valid=()=>details.isConnected&&current===d&&user?.id===actor&&page==='intelligence'&&members.some(m=>m.department_id===d&&m.status==='active'&&m.role==='admin');
  for(const [k,label] of Object.entries(rj553Types)){
@@ -3497,7 +3496,7 @@ function rj553TargetEditor(host,d,targets,onChanged){
   const inputs={};
   const status=el('p',saved?'Current saved target: '+saved.personnel+' initial responders.':'No target saved.',row);status.className='rj577-target-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const setStatus=(message,tone='neutral')=>{status.textContent=message;status.dataset.tone=tone;};
-  for(const [key,name] of [['personnel','Total distinct initial responders'],...rj553RoleKeys.map(x=>[x,rj553RoleNames[x]])]){
+  for(const [key,name] of [['personnel','Minimum distinct initial responders'],...rj553RoleKeys.map(x=>[x,rj553RoleNames[x]+' (minimum)'])]){
    const i=personnelField(row,name,'','number');i.value=String(saved?.[key]??(key==='personnel'?'':0));i.min=key==='personnel'?1:0;i.max=100;i.step=1;i.inputMode='numeric';inputs[key]=i;
    i.addEventListener('input',()=>{if(!busy)setStatus('Unsaved changes.');});
   }
@@ -3508,8 +3507,8 @@ function rj553TargetEditor(host,d,targets,onChanged){
    if(!Number.isInteger(p.personnel)||p.personnel<1||p.personnel>100){setStatus('Enter a total of 1–100 whole responders.','error');inputs.personnel.focus();return;}
    const bad=rj553RoleKeys.find(key=>!Number.isInteger(p[key])||p[key]<0||p[key]>100);
    if(bad){setStatus('Enter a whole number from 0–100 for '+rj553RoleNames[bad]+'.','error');inputs[bad].focus();return;}
-   const specialty=rj553RoleKeys.reduce((sum,key)=>sum+p[key],0);
-   if(specialty>p.personnel){setStatus('The '+specialty+' specialty slots exceed the '+p.personnel+' total responders. Increase the personnel target or reduce the specialty slots.','error');return;}
+   const above=rj553RoleKeys.find(key=>p[key]>p.personnel);
+   if(above){setStatus(rj553RoleNames[above]+' minimum cannot exceed the '+p.personnel+' individual responder target. Cross-trained categories may overlap.','error');inputs[above].focus();return;}
    await persist(p);
   });
   const remove=button('Clear target',actions,async()=>{

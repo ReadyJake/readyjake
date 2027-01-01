@@ -1,4 +1,4 @@
-/* ReadyJake RC581: network-only service worker, no private record caching. */
+/* ReadyJake RC582: network-only service worker, no private record caching. */
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('push', event => {

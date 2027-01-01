@@ -3485,9 +3485,9 @@ function rj563Heatmap(host,intel){
 }
 // RC581 — independent section menus with retained form and panel nodes.
 // Navigation hides panels instead of removing their controls or unsaved drafts.
-function rj581SectionMenu(parent,sections,backLabel='‹ Staffing analytics',onChange){
+function rj581SectionMenu(parent,sections,backLabel='‹ Staffing analytics',onChange,scrollMode='page'){
  const shell=el('div','',parent);shell.className='rj581-section-shell';
- const nav=el('div','',shell);nav.className='rj-section-menu';nav.setAttribute('aria-label','Choose staffing analytics section');
+ const nav=el('div','',shell);nav.className='rj-section-menu';nav.setAttribute('aria-label',scrollMode==='section'?'Choose response availability section':'Choose staffing analytics section');
  const back=button(backLabel,shell,()=>show(null));back.className='rj-section-back';back.hidden=true;
  const panels={},buttons={};let active=null;
  function show(key,move=true){
@@ -3495,10 +3495,19 @@ function rj581SectionMenu(parent,sections,backLabel='‹ Staffing analytics',onC
   active=key;nav.hidden=key!==null;back.hidden=key===null;
   for(const [id,panel] of Object.entries(panels))panel.hidden=id!==key;
   if(onChange)onChange(key);
-  if(move){(key===null?Object.values(buttons).find(b=>!b.hidden):back)?.focus({preventScroll:true});window.scrollTo(0,0);}
+  if(move){
+   (key===null?Object.values(buttons).find(b=>!b.hidden):back)?.focus({preventScroll:true});
+   if(scrollMode==='section'){
+    // Keep the availability quick controls on the page; bring the selected
+    // section into view below the variable-height sticky navigation.
+    const top=shell.getBoundingClientRect().top,sticky=document.querySelector('.sticky-nav'),offset=Math.max(0,sticky?.getBoundingClientRect().bottom||0)+12;
+    if(top<offset||top>window.innerHeight-80)window.scrollTo(0,Math.max(0,window.scrollY+top-offset));
+   }else window.scrollTo(0,0);
+  }
  }
- for(const [key,label] of sections){
-  const b=button(label+' ›',nav,()=>show(key));b.dataset.rj581Section=key;buttons[key]=b;
+ for(const [key,label,action] of sections){
+  const b=button(label+' ›',nav,action||(()=>show(key)));b.dataset.rj581Section=key;buttons[key]=b;
+  if(action)continue;
   const panel=el('div','',shell);panel.className='rj581-section-panel';panel.dataset.rj581Panel=key;panel.hidden=true;panels[key]=panel;
  }
  return {shell,panels,buttons,show,get active(){return active;},setAvailable(key,allowed){if(!buttons[key])return;buttons[key].hidden=!allowed;if(!allowed&&active===key)show(null,false);}};
@@ -3893,7 +3902,10 @@ function rj562ReminderPanel(root,scope){
   }catch(e){if(valid(token)){host.replaceChildren();el('p','Reminder settings unavailable — check RC562 SQL or retry.',host);button('Retry',host,load).className='secondary';}}
  }
  panel.addEventListener('toggle',()=>{if(panel.open)void load();else{seq++;host.replaceChildren();}});
+ return panel;
 }
+// RC582 — keep quick status controls visible, group the rest into separate screens.
+const rj582AvailabilityMenus=new WeakMap();
 function rj552BuildPage(root,scope){
  root.replaceChildren();root.dataset.scope=scope;
  const toolbar=el('div','',root);toolbar.className='rj558-page-toolbar';
@@ -3901,28 +3913,31 @@ function rj552BuildPage(root,scope){
  button('Refresh',toolbar,()=>rj552Fetch(true)).className='secondary';
  const quick=el('div','',root);quick.className='rj558-my-status';el('h3','Update my availability',quick);rj552Quick(quick,scope);
  const sync=el('small','Checking department availability…',root);sync.dataset.rj552Sync='1';sync.setAttribute('role','status');
- const staff=el('section','',root);staff.className='rj556-staffing-page';el('h3','Department staffing',staff);
+ const sections=[['staff','Department staffing'],['roster','Live member availability'],['forecast','Coverage forecast'],['plan','Plan my availability'],['windows','My upcoming windows'],['reminders','Availability reminders']];
+ if(rj553Allowed(current))sections.push(['analytics','Readiness Intelligence',()=>rj553Open(current)]);
+ sections.push(['how','How availability is calculated']);
+ let reminder=null;
+ const menu=rj581SectionMenu(root,sections,'‹ Response availability sections',key=>{if(key==='reminders'&&reminder&&!reminder.open)reminder.open=true;},'section');
+ menu.shell.classList.add('rj582-availability-menu');rj582AvailabilityMenus.set(root,menu);
+ const panels=menu.panels;
+ const staff=el('section','',panels.staff);staff.className='rj556-staffing-page';el('h3','Department staffing',staff);
  const metrics=el('div','',staff);metrics.dataset.rj552Metrics='1';rj552Metrics(metrics,null,0);
  el('small','Declared availability only · not incident acknowledgments.',staff);
- const roster=el('section','',root);roster.className='rj556-staffing-page';el('h3','Live member availability',roster);const list=el('div','',roster);list.dataset.rj552Roster='1';el('p','Checking staffing…',list).className='muted';
- const forecast=el('section','',root);el('h3','Coverage forecast',forecast);
+ const roster=el('section','',panels.roster);roster.className='rj556-staffing-page';el('h3','Live member availability',roster);const list=el('div','',roster);list.dataset.rj552Roster='1';el('p','Checking staffing…',list).className='muted';
+ const forecast=el('section','',panels.forecast);el('h3','Coverage forecast',forecast);
  el('p','Based only on current status until it expires and planned windows. A manual status takes priority until cleared or expired. Times shown in this device’s local time.',forecast).className='muted';
  const select=el('select','',el('label','Forecast range',forecast));select.dataset.rj552Horizon='1';for(const [h,l] of [[24,'Next 24 hours'],[72,'Next 3 days'],[168,'Next 7 days']])el('option',l,select).value=String(h);
  const fh=el('div','',forecast);fh.dataset.rj552Forecast='1';select.onchange=()=>{if(rj552Data?.key===scope&&Date.now()-Date.parse(rj552Data.data.as_of)<30000)rj552RenderForecast(root,rj552Data.data);else void rj552Fetch(true);};
- const plan=el('section','',root);el('h3','Plan my availability',plan);el('p','Add future windows up to 30 days ahead. Windows may not overlap. Unreported time remains unknown.',plan).className='muted';
+ const plan=el('section','',panels.plan);el('h3','Plan my availability',plan);el('p','Add future windows up to 30 days ahead. Windows may not overlap. Unreported time remains unknown.',plan).className='muted';
  const state=el('select','',el('label','Planned status',plan));for(const k of rj552Statuses)el('option',rj552Labels[k],state).value=k;
  const now=new Date();const a=personnelField(plan,'Starts',rj552LocalInput(now.getTime()+3600000),'datetime-local'),b=personnelField(plan,'Ends',rj552LocalInput(now.getTime()+5*3600000),'datetime-local');
  button('Save availability window',plan,async()=>{
   const start=new Date(a.value),end=new Date(b.value);if(!Number.isFinite(+start)||!Number.isFinite(+end)||end<=start)throw Error('Enter a valid start and end time.');
   await rj552Mutate(scope,()=>query(db.rpc('rj552_add_plan',{d:current,s:state.value,a:start.toISOString(),b:end.toISOString()})));
  });
- el('h3','My upcoming windows',plan);const ow=el('div','',plan);ow.dataset.rj552Plans='1';
- rj562ReminderPanel(root,scope);
- if(rj553Allowed(current)){
-  const analytics=el('section','',root);el('h3','Readiness analytics',analytics);
-  button('Readiness Intelligence ›',analytics,()=>rj553Open(current)).className='rj552-launch';
- }
- const note=el('details','',root);el('summary','How availability is calculated',note);
+ const windows=el('section','',panels.windows);el('h3','My upcoming windows',windows);const ow=el('div','',windows);ow.dataset.rj552Plans='1';
+ reminder=rj562ReminderPanel(panels.reminders,scope);
+ const note=el('section','',panels.how);el('h3','How availability is calculated',note);
  el('p','Declared availability is not a dispatch assignment or guarantee of response. Unknown means no valid report. Standby is for additional calls, not initial response. Menu colors reflect the general staffing target: green at target, yellow below target, red below half or zero confirmed, and gray if the target or current data is unavailable.',note).className='muted';
 
 }
@@ -3938,7 +3953,7 @@ function rj552View(){
  else{rj554Unknown(nav.parentElement,'Checking staffing…');for(const root of [home,full])if(!root.hidden)rj552SetError(root,'Checking availability…');}
  void rj552Fetch();
 }
-function rj552Open(){if(!rj552Allowed(current))return;page='availability';view();window.scrollTo(0,0);}
+function rj552Open(){if(!rj552Allowed(current))return;page='availability';view();rj582AvailabilityMenus.get($('rj552Page'))?.show(null,false);window.scrollTo(0,0);}
 $('goResponseAvailability').onclick=wrap(rj552Open);
 if('serviceWorker' in navigator&&!location.hash.startsWith('#station='))navigator.serviceWorker.addEventListener('message',e=>{
  if(e.data?.type!=='rj562_availability_reminder'||!rj552Allowed(current)||rj520Leaving)return;
